@@ -1,0 +1,82 @@
+import express, { type Express } from "express";
+import { rateLimit } from "express-rate-limit";
+import helmet from "helmet";
+import { createEvalUser, logIn, loginInput, signUp, signupInput } from "./auth/accounts.js";
+import { callerOf, requireToken } from "./auth/middleware.js";
+import { issueToken, revokeToken, revokeTokensOfKind } from "./auth/tokens.js";
+import type { Config } from "./config.js";
+import { withTransaction, type Db } from "./db/pool.js";
+import { AppError, errorHandler, notFound } from "./http/errors.js";
+import { evalProfileInput, getProfile, profileInput, saveProfile } from "./profile/profile.js";
+
+type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT">;
+
+const perMinute = (limit: number) =>
+  rateLimit({
+    windowMs: 60_000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: () => {
+      throw new AppError(429, "RATE_LIMITED", "Too many requests. Try again in a minute.");
+    },
+  });
+
+export function createApp(db: Db, config: AppConfig): Express {
+  const app = express();
+  app.set("trust proxy", config.TRUST_PROXY);
+  app.use(helmet());
+  app.use(express.json({ limit: "50kb" }));
+  // Responses here hold tokens or personal data, so nothing may cache them.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+
+  const authLimit = perMinute(config.AUTH_RATE_LIMIT);
+  const session = requireToken(db, ["session"]);
+
+  app.get("/health", async (_req, res) => {
+    await db.query("SELECT 1");
+    res.json({ status: "ok" });
+  });
+
+  app.post("/api/auth/signup", authLimit, async (req, res) => {
+    res.status(201).json(await signUp(db, signupInput.parse(req.body)));
+  });
+  app.post("/api/auth/login", authLimit, async (req, res) => {
+    res.json(await logIn(db, loginInput.parse(req.body)));
+  });
+  app.post("/api/auth/logout", session, async (req, res) => {
+    await revokeToken(db, callerOf(req).token);
+    res.status(204).end();
+  });
+
+  app.get("/api/profile", session, async (req, res) => {
+    res.json(await getProfile(db, callerOf(req).userId));
+  });
+  app.put("/api/profile", session, async (req, res) => {
+    res.json(await saveProfile(db, callerOf(req).userId, profileInput.parse(req.body)));
+  });
+
+  // One MCP token per user: creating a new one cancels the old one.
+  app.post("/api/mcp-token", session, async (req, res) => {
+    const { userId } = callerOf(req);
+    const issued = await withTransaction(db, async (tx) => {
+      await tx.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [userId]);
+      await revokeTokensOfKind(tx, userId, "mcp");
+      return issueToken(tx, userId, "mcp");
+    });
+    res.status(201).json(issued);
+  });
+
+  // Public by design: the contest's automated tests call it without logging in.
+  app.post("/api/eval/token", perMinute(config.EVAL_RATE_LIMIT), async (req, res) => {
+    const { token } = await createEvalUser(db, evalProfileInput.parse(req.body));
+    res.json({ token });
+  });
+
+  app.use(notFound);
+  app.use(errorHandler);
+  return app;
+}
