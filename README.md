@@ -2,7 +2,7 @@
 
 Order food from any AI assistant, over MCP. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
 
-**Work in progress.** Accounts, test tokens, search, menus, carts and orders work. The MCP server and Genie chat are not built yet.
+**Work in progress.** Accounts, search, carts, orders and the MCP server work locally. Nothing is deployed yet, and the Genie chat is not built.
 
 ## Run it locally
 
@@ -27,7 +27,37 @@ curl -X POST http://localhost:4000/api/eval/token \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Pune","budget":500}'
 ```
 
-Returns `{"token":"..."}`. Each call creates a fresh user. The token lasts 24 hours and will be the bearer token for `/mcp`.
+Returns `{"token":"..."}`. Each call creates a fresh user. The token lasts 24 hours and is the bearer token for `/mcp`.
+
+## Connect an MCP client
+
+The server is at `/mcp` (Streamable HTTP) and needs `Authorization: Bearer <token>`. Use a test token, or your own from `POST /api/mcp-token`.
+
+MCP Inspector:
+
+```
+npx @modelcontextprotocol/inspector --cli http://localhost:4000/mcp --transport http \
+  --header "Authorization: Bearer <token>" --method tools/list
+```
+
+Claude Code:
+
+```
+claude mcp add --transport http twiggy http://localhost:4000/mcp --header "Authorization: Bearer <token>"
+```
+
+| Tool | Purpose |
+|---|---|
+| `search_restaurants` | Find restaurants with dishes that are safe and match every filter |
+| `get_menu` | Safe dishes at one restaurant |
+| `add_to_cart` | Add, change or remove a dish |
+| `view_cart` | Items, total, delivery time and any problems |
+| `preview_order` | Check the cart and return a `confirmation_id` |
+| `place_order` | Order with that id |
+| `track_order` | Live status; the latest order by default |
+| `cancel_order` | Cancel before cooking starts |
+
+A refused call returns `isError` with a stable code, such as `ALLERGEN_CONFLICT`, and a message the assistant can explain.
 
 ## API so far
 
@@ -68,7 +98,8 @@ Returns `{"token":"..."}`. Each call creates a fresh user. The token lasts 24 ho
 |---|---|
 | M1 Auth and profile | Built and tested |
 | M2 Commerce API | Built and tested |
-| M5 Guardrails | Allergen, diet, budget, ₹2,000 and injected-text rules built and tested in the API |
-| M3, M4, M6, G1 to G3, bonus | Not started |
+| M5 Guardrails | Allergen, diet, budget, ₹2,000 and injected-text rules built and tested, over the API and MCP |
+| M3 MCP server | Built; tested with the current and older official clients and MCP Inspector, locally |
+| M4, M6, G1 to G3, bonus | Not started |
 
 AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

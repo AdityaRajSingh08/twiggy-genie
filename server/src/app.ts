@@ -1,5 +1,7 @@
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
 import express, { type Express } from "express";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, type Options as RateLimitOptions } from "express-rate-limit";
 import helmet from "helmet";
 import { createEvalUser, logIn, loginInput, signUp, signupInput } from "./auth/accounts.js";
 import { callerOf, requireToken } from "./auth/middleware.js";
@@ -8,6 +10,7 @@ import { getMenu, menuInput, searchInput, searchRestaurants } from "./catalogue/
 import type { Config } from "./config.js";
 import { withTransaction, type Db } from "./db/pool.js";
 import { AppError, errorHandler, notFound } from "./http/errors.js";
+import { createTwiggyMcpServer } from "./mcp/server.js";
 import { addToCart, addToCartInput, clearCart, viewCart } from "./orders/cart.js";
 import { placeInput, placeOrder, previewInput, previewOrder } from "./orders/checkout.js";
 import { cancelOrder, getOrder, listOrders } from "./orders/orders.js";
@@ -15,8 +18,11 @@ import { evalProfileInput, profileInput, requireProfile, saveProfile } from "./p
 
 type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT">;
 
-const perMinute = (limit: number) =>
+const MCP_CALLS_PER_MINUTE = 300;
+
+const perMinute = (limit: number, options: Partial<RateLimitOptions> = {}) =>
   rateLimit({
+    ...options,
     windowMs: 60_000,
     limit,
     standardHeaders: true,
@@ -117,6 +123,25 @@ export function createApp(db: Db, config: AppConfig): Express {
     const { token } = await createEvalUser(db, evalProfileInput.parse(req.body));
     res.json({ token });
   });
+
+  // The MCP server. Each request gets its own server object, bound to the owner of the token.
+  const mcp = toNodeHandler(
+    createMcpHandler(({ authInfo }) => {
+      const userId = authInfo?.extra?.userId;
+      if (typeof userId !== "string") throw new Error("MCP request reached the server without a user");
+      return createTwiggyMcpServer(db, userId);
+    }),
+  );
+  app.all(
+    "/mcp",
+    requireToken(db, ["mcp", "eval", "session"]),
+    perMinute(MCP_CALLS_PER_MINUTE, { keyGenerator: (req) => callerOf(req as express.Request).userId }),
+    async (req, res) => {
+      const { userId, token } = callerOf(req);
+      const auth: AuthInfo = { token, clientId: userId, scopes: [], extra: { userId } };
+      await mcp(Object.assign(req, { auth }), res, req.body);
+    },
+  );
 
   app.use(notFound);
   app.use(errorHandler);

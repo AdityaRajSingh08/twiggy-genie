@@ -8,7 +8,7 @@ import { etaMinutes, travelMinutes, type Point } from "../rules/delivery.js";
 import { findConflict, type Conflict, type DishFacts, type EaterNeeds } from "../rules/dish-safety.js";
 import { CUISINES } from "./load.js";
 
-const flag = z.union([z.boolean(), z.stringbool()]);
+const flag = z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean());
 
 /** Filters on a dish. Numbers and booleans may arrive as text from a URL. */
 const dishFilters = {
