@@ -4,10 +4,11 @@ import helmet from "helmet";
 import { createEvalUser, logIn, loginInput, signUp, signupInput } from "./auth/accounts.js";
 import { callerOf, requireToken } from "./auth/middleware.js";
 import { issueToken, revokeToken, revokeTokensOfKind } from "./auth/tokens.js";
+import { getMenu, menuInput, searchInput, searchRestaurants } from "./catalogue/search.js";
 import type { Config } from "./config.js";
 import { withTransaction, type Db } from "./db/pool.js";
 import { AppError, errorHandler, notFound } from "./http/errors.js";
-import { evalProfileInput, getProfile, profileInput, saveProfile } from "./profile/profile.js";
+import { evalProfileInput, profileInput, requireProfile, saveProfile } from "./profile/profile.js";
 
 type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT">;
 
@@ -53,10 +54,19 @@ export function createApp(db: Db, config: AppConfig): Express {
   });
 
   app.get("/api/profile", session, async (req, res) => {
-    res.json(await getProfile(db, callerOf(req).userId));
+    res.json(await requireProfile(db, callerOf(req).userId));
   });
   app.put("/api/profile", session, async (req, res) => {
     res.json(await saveProfile(db, callerOf(req).userId, profileInput.parse(req.body)));
+  });
+
+  app.get("/api/restaurants", session, async (req, res) => {
+    const profile = await requireProfile(db, callerOf(req).userId);
+    res.json(await searchRestaurants(db, profile, searchInput.parse(req.query)));
+  });
+  app.get("/api/restaurants/:id/menu", session, async (req, res) => {
+    const profile = await requireProfile(db, callerOf(req).userId);
+    res.json(await getMenu(db, profile, String(req.params.id), menuInput.parse(req.query)));
   });
 
   // One MCP token per user: creating a new one cancels the old one.

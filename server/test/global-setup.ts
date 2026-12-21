@@ -3,6 +3,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { localPostgres } from "../dev/postgres.js";
+import { loadCatalogue } from "../src/catalogue/load.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
 
@@ -30,6 +31,8 @@ export default async function setup() {
     const db = createPool(process.env.TEST_DATABASE_URL);
     await migrate(db);
     const secondRun = await migrate(db);
+    await loadCatalogue(db);
+    await loadCatalogue(db); // Loading twice must be harmless, because it runs on every start.
     await db.end();
     if (secondRun.length) throw new Error("Migrations must run only once");
   } catch (error) {

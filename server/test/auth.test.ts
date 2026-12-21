@@ -15,8 +15,8 @@ describe("sign up", () => {
     });
     const res = await profileOf(token).expect(200);
     expect(res.body).toEqual({
-      name: "Asha", address: "12 MG Road", city: "Pune", diet: "jain",
-      allergens: ["milk", "peanut"], defaultBudget: 400,
+      name: "Asha", address: "12 MG Road", city: "Pune", location: null, diet: "jain",
+      allergens: ["dairy", "peanut"], defaultBudget: 400,
     });
   });
 
@@ -124,7 +124,7 @@ describe("user isolation", () => {
     await request(app).put("/api/profile").set("Authorization", bearer(a.token))
       .send({ diet: "nonveg", allergens: ["egg"], city: "Mumbai" }).expect(200);
     expect((await profileOf(a.token)).body).toMatchObject({ city: "Mumbai", allergens: ["egg"], diet: "nonveg" });
-    expect((await profileOf(b.token)).body).toMatchObject({ city: "Delhi", allergens: ["milk"], diet: "veg" });
+    expect((await profileOf(b.token)).body).toMatchObject({ city: "Delhi", allergens: ["dairy"], diet: "veg" });
   });
 
   it("rejects an attempt to name another user in the request", async () => {

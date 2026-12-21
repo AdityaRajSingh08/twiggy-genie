@@ -55,6 +55,7 @@ export async function createEvalUser(db: Db, input: z.output<typeof evalProfileI
       name: null,
       address: null,
       city: input.city,
+      location: null,
       diet: input.diet,
       allergens: input.allergens,
       defaultBudget: input.budget ?? null,

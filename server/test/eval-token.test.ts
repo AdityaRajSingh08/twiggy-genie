@@ -15,7 +15,7 @@ describe("POST /api/eval/token", () => {
     const owner = await findTokenOwner(db, res.body.token);
     expect(owner?.kind).toBe("eval");
     expect(await getProfile(db, owner!.userId)).toEqual({
-      name: null, address: null, city: "Pune", diet, allergens: ["milk", "peanut"], defaultBudget: 500,
+      name: null, address: null, city: "Pune", location: null, diet, allergens: ["dairy", "peanut"], defaultBudget: 500,
     });
   });
 
