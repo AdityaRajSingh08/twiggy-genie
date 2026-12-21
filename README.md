@@ -141,4 +141,4 @@ Not run yet.
 | M6 Evals | Script built and tested with scripted models. Not yet run with a real model, so there are no results |
 | G2 memory, bonus | Not started |
 
-AI help is recorded in [AI_USAGE.md](AI_USAGE.md).
+The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).
