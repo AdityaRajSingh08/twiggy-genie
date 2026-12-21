@@ -1,23 +1,41 @@
 # Twiggy Genie
 
-Order food from any AI assistant, over MCP. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
+Order food by chatting with Genie, or from any AI assistant over MCP. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
 
-**Work in progress.** Accounts, search, carts, orders and the MCP server work locally. Nothing is deployed yet, and the Genie chat is not built.
+**Work in progress.** Everything below runs locally. Nothing is deployed yet, and Genie has only been tested with a scripted stand-in model, not a real one.
 
 ## Run it locally
 
 You need Node 22 or newer. Docker is not needed: a real Postgres 17 is installed with the packages.
 
 ```
-cd server
+cd web
+npm ci
+npm run build  # the server serves the built website
+cd ../server
 npm ci
 cp .env.example .env
 npm run db     # terminal 1: local database, keep it running
-npm run dev    # terminal 2: API on http://localhost:4000
+npm run dev    # terminal 2: website, API and MCP on http://localhost:4000
 npm test       # starts its own temporary database
 ```
 
+To chat with Genie, put a `GEMINI_API_KEY` in `server/.env`. For Groq, set `GROQ_API_KEY` and `GENIE_MODEL=groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
+
 If npm reports "Cannot find native binding" after adding a package, delete `node_modules` and run `npm ci`. This is a [known npm bug](https://github.com/npm/cli/issues/4828).
+
+## How Genie works
+
+Genie is an ordinary MCP client. It has no private access: it uses the same `/mcp` endpoint, tools and rules as Claude or Cursor.
+
+The model never decides alone that an order may be placed. Code in `server/src/genie` enforces this:
+
+1. `place_order` is not offered to the model unless the last thing Genie showed was a preview and the reply could be a yes, in English, Hindi or Hinglish.
+2. It accepts only the confirmation id from that preview. An id created in the current turn is refused, because the user has not seen it.
+3. The second confirmation above ₹2,000 or the profile budget also has to wait for another message from the user.
+4. The conversation is stored on the server, so a browser cannot fake an earlier preview.
+
+The website shows every tool call, the live cart, and order status pushed by the server.
 
 ## Get a test token
 
@@ -75,9 +93,13 @@ A refused call returns `isError` with a stable code, such as `ALLERGEN_CONFLICT`
 | `POST /api/orders` | session | Place the order with that id |
 | `GET /api/orders`, `GET /api/orders/:id` | session | Order list, and live status of one order |
 | `POST /api/orders/:id/cancel` | session | Cancel before cooking starts |
+| `GET /api/orders/:id/events` | session | Live status, pushed as server-sent events |
+| `GET`, `POST`, `DELETE /api/chat` | session | Read the conversation, send a message and stream the reply, or start again |
 | `POST /api/mcp-token` | session | Create your 30-day MCP token; replaces the old one |
 | `POST /api/eval/token` | | Test user and token for automated tests |
 | `GET /health` | | Server and database check |
+
+The website's login cookie works as the session token for `/api`. Scripts cannot read it, and `/mcp` never accepts it.
 
 ## Rules and assumptions
 
@@ -100,6 +122,9 @@ A refused call returns `isError` with a stable code, such as `ALLERGEN_CONFLICT`
 | M2 Commerce API | Built and tested |
 | M5 Guardrails | Allergen, diet, budget, ₹2,000 and injected-text rules built and tested, over the API and MCP |
 | M3 MCP server | Built; tested with the current and older official clients and MCP Inspector, locally |
-| M4, M6, G1 to G3, bonus | Not started |
+| M4 Genie | Built; ordering gate tested with a scripted model. Not yet run with a real model |
+| G1 Streaming and tool trace | Built; checked in a browser with the scripted model |
+| G3 Live tracking in chat | Built and tested |
+| M6 Evals, G2 memory, bonus | Not started |
 
 AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

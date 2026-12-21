@@ -1,24 +1,31 @@
+import { setTimeout } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
+import type { LanguageModel } from "ai";
 import express, { type Express } from "express";
 import { rateLimit, type Options as RateLimitOptions } from "express-rate-limit";
 import helmet from "helmet";
 import { createEvalUser, logIn, loginInput, signUp, signupInput } from "./auth/accounts.js";
+import { clearSessionCookie, setSessionCookie } from "./auth/cookie.js";
 import { callerOf, requireToken } from "./auth/middleware.js";
 import { issueToken, revokeToken, revokeTokensOfKind } from "./auth/tokens.js";
 import { getMenu, menuInput, searchInput, searchRestaurants } from "./catalogue/search.js";
 import type { Config } from "./config.js";
 import { withTransaction, type Db } from "./db/pool.js";
 import { AppError, errorHandler, notFound } from "./http/errors.js";
+import { genieRoutes } from "./genie/routes.js";
 import { createTwiggyMcpServer } from "./mcp/server.js";
 import { addToCart, addToCartInput, clearCart, viewCart } from "./orders/cart.js";
 import { placeInput, placeOrder, previewInput, previewOrder } from "./orders/checkout.js";
 import { cancelOrder, getOrder, listOrders } from "./orders/orders.js";
 import { evalProfileInput, profileInput, requireProfile, saveProfile } from "./profile/profile.js";
 
-type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT">;
+type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT" | "CHAT_RATE_LIMIT">;
 
+const WEBSITE = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const MCP_CALLS_PER_MINUTE = 300;
+const TRACKING_POLL_MS = 2000;
 
 const perMinute = (limit: number, options: Partial<RateLimitOptions> = {}) =>
   rateLimit({
@@ -32,7 +39,7 @@ const perMinute = (limit: number, options: Partial<RateLimitOptions> = {}) =>
     },
   });
 
-export function createApp(db: Db, config: AppConfig): Express {
+export function createApp(db: Db, config: AppConfig, model: LanguageModel | null = null): Express {
   const app = express();
   app.set("trust proxy", config.TRUST_PROXY);
   app.use(helmet());
@@ -52,13 +59,18 @@ export function createApp(db: Db, config: AppConfig): Express {
   });
 
   app.post("/api/auth/signup", authLimit, async (req, res) => {
-    res.status(201).json(await signUp(db, signupInput.parse(req.body)));
+    const created = await signUp(db, signupInput.parse(req.body));
+    setSessionCookie(req, res, created.token, created.expiresAt);
+    res.status(201).json(created);
   });
   app.post("/api/auth/login", authLimit, async (req, res) => {
-    res.json(await logIn(db, loginInput.parse(req.body)));
+    const issued = await logIn(db, loginInput.parse(req.body));
+    setSessionCookie(req, res, issued.token, issued.expiresAt);
+    res.json(issued);
   });
   app.post("/api/auth/logout", session, async (req, res) => {
     await revokeToken(db, callerOf(req).token);
+    clearSessionCookie(res);
     res.status(204).end();
   });
 
@@ -107,6 +119,32 @@ export function createApp(db: Db, config: AppConfig): Express {
     res.json(await cancelOrder(db, callerOf(req).userId, String(req.params.id)));
   });
 
+  // Live tracking: sends the order each time its status changes, until it is finished.
+  app.get("/api/orders/:id/events", session, async (req, res) => {
+    const { userId } = callerOf(req);
+    const id = String(req.params.id);
+    let order = await getOrder(db, userId, id);
+    res.writeHead(200, { "Content-Type": "text/event-stream", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    let open = true;
+    res.on("close", () => (open = false));
+    const send = () => res.write(`data: ${JSON.stringify(order)}\n\n`);
+    send();
+    try {
+      while (open && !["DELIVERED", "CANCELLED"].includes(order.status)) {
+        await setTimeout(TRACKING_POLL_MS);
+        const next = await getOrder(db, userId, id);
+        const changed = next.status !== order.status || next.minutes_left !== order.minutes_left;
+        order = next;
+        if (open && changed) send();
+      }
+    } finally {
+      res.end(); // The browser reconnects by itself if this was an error.
+    }
+  });
+
+  const byUser = { keyGenerator: (req: unknown) => callerOf(req as express.Request).userId };
+  app.use("/api/chat", genieRoutes(db, model, session, perMinute(config.CHAT_RATE_LIMIT, byUser)));
+
   // One MCP token per user: creating a new one cancels the old one.
   app.post("/api/mcp-token", session, async (req, res) => {
     const { userId } = callerOf(req);
@@ -135,13 +173,16 @@ export function createApp(db: Db, config: AppConfig): Express {
   app.all(
     "/mcp",
     requireToken(db, ["mcp", "eval", "session"]),
-    perMinute(MCP_CALLS_PER_MINUTE, { keyGenerator: (req) => callerOf(req as express.Request).userId }),
+    perMinute(MCP_CALLS_PER_MINUTE, byUser),
     async (req, res) => {
       const { userId, token } = callerOf(req);
       const auth: AuthInfo = { token, clientId: userId, scopes: [], extra: { userId } };
       await mcp(Object.assign(req, { auth }), res, req.body);
     },
   );
+
+  // The built website, served from the same address as the API.
+  app.use(express.static(WEBSITE));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -6,6 +6,10 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   EVAL_RATE_LIMIT: z.coerce.number().int().positive().default(60),
+  CHAT_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  GENIE_MODEL: z.string().default("google/gemini-3.8-flash"),
+  GEMINI_API_KEY: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
 });
 
 export type Config = z.infer<typeof schema>;

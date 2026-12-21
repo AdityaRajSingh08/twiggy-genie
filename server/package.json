@@ -21,7 +21,11 @@
     "pg": "^8.23.1",
     "zod": "^4.6.7",
     "@modelcontextprotocol/server": "^2.6.0",
-    "@modelcontextprotocol/node": "^2.1.3"
+    "@modelcontextprotocol/node": "^2.1.3",
+    "ai": "^7.1.16",
+    "@ai-sdk/google": "^4.0.147",
+    "@ai-sdk/groq": "^4.0.100",
+    "@ai-sdk/mcp": "^2.0.120"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

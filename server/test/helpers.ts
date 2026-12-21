@@ -4,7 +4,7 @@ import { createApp } from "../src/app.js";
 import { createPool } from "../src/db/pool.js";
 
 export const db = createPool(process.env.TEST_DATABASE_URL!);
-export const limits = { TRUST_PROXY: 0, AUTH_RATE_LIMIT: 1000, EVAL_RATE_LIMIT: 1000 };
+export const limits = { TRUST_PROXY: 0, AUTH_RATE_LIMIT: 1000, EVAL_RATE_LIMIT: 1000, CHAT_RATE_LIMIT: 1000 };
 export const app = createApp(db, limits);
 
 export const PASSWORD = "correct horse battery";
