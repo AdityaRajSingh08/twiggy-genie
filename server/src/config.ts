@@ -7,7 +7,7 @@ const schema = z.object({
   AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   EVAL_RATE_LIMIT: z.coerce.number().int().positive().default(60),
   CHAT_RATE_LIMIT: z.coerce.number().int().positive().default(20),
-  GENIE_MODEL: z.string().default("google/gemini-3.8-flash"),
+  GENIE_MODEL: z.string().default("google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite"),
   GEMINI_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
 });

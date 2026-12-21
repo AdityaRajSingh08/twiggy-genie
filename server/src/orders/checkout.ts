@@ -11,7 +11,7 @@ const HIGH_VALUE = 2000;
 const VALID_MINUTES = 10;
 
 export const previewInput = z.strictObject({
-  max_total: z.number().positive().optional().describe("The limit the user gave for this order, in rupees, such as 300 for 'under 300'"),
+  max_total: z.number().positive().optional().describe("Only a limit the user stated for this order, in rupees, such as 300 for 'under 300'. Not their usual budget"),
 });
 export const placeInput = z.strictObject({
   confirmation_id: z.string().trim().min(1).max(100).describe("The id from preview_order, used only after the user says yes"),

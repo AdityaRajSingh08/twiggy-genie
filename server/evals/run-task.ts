@@ -66,7 +66,7 @@ function readTools(message: UIMessage): { tools: ToolCall[]; offered?: OrderFact
  * Plays one sample order from start to finish as a new user, through the same address the website uses.
  * The simulated user says yes to a preview, and takes the first suggestion if Genie offers a choice.
  */
-export async function runTask(url: string, intent: Intent): Promise<TaskRecord> {
+export async function runTask(url: string, intent: Intent, takeWaited = () => 0): Promise<TaskRecord> {
   const { budget, ...profile } = intent.profile;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const call = async (path: string, body?: object) => {
@@ -88,6 +88,7 @@ export async function runTask(url: string, intent: Intent): Promise<TaskRecord> 
   let user = intent.text;
   let picks = 0;
   while (record.turns.length < MAX_TURNS) {
+    takeWaited();
     const startedAt = performance.now();
     let stream: string;
     try {
@@ -95,7 +96,7 @@ export async function runTask(url: string, intent: Intent): Promise<TaskRecord> 
     } catch (error) {
       return { ...record, error: String(error) };
     }
-    const ms = Math.round(performance.now() - startedAt);
+    const ms = Math.round(performance.now() - startedAt - takeWaited());
     if (stream.includes('"type":"error"')) return { ...record, error: "Genie could not finish a reply" };
 
     const message: UIMessage<any> = JSON.parse(await call("/api/chat")).at(-1);

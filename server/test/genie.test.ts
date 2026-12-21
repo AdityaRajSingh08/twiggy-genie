@@ -1,9 +1,11 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { MockLanguageModelV4 } from "ai/test";
 import request from "supertest";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { couldBeYes } from "../src/genie/consent.js";
+import { withBackups } from "../src/genie/model.js";
 import { app as offlineApp, bearer, db, limits, newUser } from "./helpers.js";
 import { scripted, type Step } from "./scripted-model.js";
 
@@ -166,5 +168,33 @@ describe("live tracking", () => {
     expect(statuses.at(-1)).toBe("CANCELLED");
     const other = await newUser();
     await request(offlineApp).get(`/api/orders/${order.order_id}/events`).set("Authorization", bearer(other.token)).expect(404);
+  });
+});
+
+describe("backup models", () => {
+  const prompt = { prompt: [] } as unknown as Parameters<MockLanguageModelV4["doStream"]>[0];
+  const answer = { stream: new ReadableStream() };
+
+  it("moves on when a model is busy, and leaves it alone afterwards", async () => {
+    const busy = new MockLanguageModelV4({ doStream: async () => { throw new Error("high demand"); } });
+    const works = new MockLanguageModelV4({ doStream: async () => answer });
+    const model = withBackups([busy, works]);
+    await model.doStream(prompt);
+    await model.doStream(prompt);
+    expect(busy.doStreamCalls).toHaveLength(1);
+    expect(works.doStreamCalls).toHaveLength(2);
+  });
+
+  it("does not wait forever for a silent model", async () => {
+    const silent = new MockLanguageModelV4({
+      doStream: ({ abortSignal }) => new Promise((_, reject) => abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason))),
+    });
+    const works = new MockLanguageModelV4({ doStream: async () => answer });
+    expect(await withBackups([silent, works], 50).doStream(prompt)).toBe(answer);
+  });
+
+  it("reports the failure when every model fails", async () => {
+    const busy = () => new MockLanguageModelV4({ doStream: async () => { throw new Error("high demand"); } });
+    await expect(withBackups([busy(), busy()]).doStream(prompt)).rejects.toThrow("high demand");
   });
 });

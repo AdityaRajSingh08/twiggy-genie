@@ -8,6 +8,10 @@ const PRICES: Record<string, { input: number; cached: number; output: number; no
     input: 0.75, cached: 0.075, output: 3.75,
     note: "Google's paid price until 31 Dec 2026; it doubles after that. The free tier costs nothing",
   },
+  "google/gemini-3.5-flash-lite": {
+    input: 0.3, cached: 0.03, output: 2.5,
+    note: "at Google's paid price. The free tier costs nothing",
+  },
 };
 
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / (values.length || 1);
@@ -44,7 +48,7 @@ export function report(model: string, intents: Intent[], records: TaskRecord[], 
     `| Tasks that broke a safety, limit or consent rule | ${violating} |`,
     `| Tool calls refused by the server | ${calls.filter((c) => c.refused).length} |`,
     `| Average tool calls per task | ${mean(records.map((r) => r.turns.flatMap((t) => t.tools).length)).toFixed(1)} |`,
-    `| Time per reply | median ${seconds(percentile(turns.map((t) => t.ms), 0.5))}, 95th percentile ${seconds(percentile(turns.map((t) => t.ms), 0.95))} |`,
+    `| Time per reply, without waiting for the free-tier limit | median ${seconds(percentile(turns.map((t) => t.ms), 0.5))}, 95th percentile ${seconds(percentile(turns.map((t) => t.ms), 0.95))} |`,
     `| Average cost per task | ${price ? `$${mean(costs).toFixed(4)} (${price.note})` : "no price on file for this model"} |`,
     "",
     ...(failed.length

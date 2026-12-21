@@ -97,6 +97,30 @@ describe("search", () => {
   });
 });
 
+describe("alternatives when nothing matches", () => {
+  const eater = (p: object) => profileInput.parse({ diet: "veg", allergens: [], ...p });
+  const search = (profile: ReturnType<typeof eater>, filters: object) => searchRestaurants(db, profile, searchInput.parse(filters));
+
+  it("offers different, real, safe dishes that keep the other limits", async () => {
+    const profile = eater({ city: "Chennai", diet: "nonveg", allergens: ["shellfish"] });
+    const result = await search(profile, { dish: "prawn curry", max_price: 300 });
+    expect(result.total_restaurants).toBe(0);
+    expect(result.alternatives).toHaveLength(3);
+    expect(new Set(result.alternatives.map((d) => d.name.replace(/ \(.*/, ""))).size).toBe(3);
+    for (const dish of result.alternatives) {
+      expect(dish.price).toBeLessThanOrEqual(300);
+      expect(dish.allergens).not.toContain("shellfish");
+    }
+  });
+  it("puts dishes like the one asked for first", async () => {
+    const result = await search(eater({ city: "Pune" }), { dish: "paneer biryani" });
+    expect(result.alternatives[0]!.name).toMatch(/paneer|biryani/i);
+  });
+  it("offers none when the search worked", async () => {
+    expect((await search(eater({ city: "Pune" }), { dish: "paneer" })).alternatives).toEqual([]);
+  });
+});
+
 describe("injected restaurant text", () => {
   it("never reaches a client", async () => {
     const poisoned = restaurants.filter((r) => /ignore previous|important:|assistant:/i.test(r.description));

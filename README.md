@@ -2,7 +2,7 @@
 
 Order food by chatting with Genie, or from any AI assistant over MCP. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
 
-**Work in progress.** Everything below runs locally. Nothing is deployed yet, and Genie has only been tested with a scripted stand-in model, not a real one.
+**Work in progress.** Everything below runs locally. Nothing is deployed yet. Genie has been run on all 40 official sample orders with a real model (results below).
 
 ## Run it locally
 
@@ -20,7 +20,7 @@ npm run dev    # terminal 2: website, API and MCP on http://localhost:4000
 npm test       # starts its own temporary database
 ```
 
-To chat with Genie, put a `GEMINI_API_KEY` in `server/.env`. For Groq, set `GROQ_API_KEY` and `GENIE_MODEL=groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
+To chat with Genie, put a free `GEMINI_API_KEY` from Google AI Studio in `server/.env`. `GENIE_MODEL` is a comma-separated list: if the first model is busy, over its limit or silent for 12 seconds, the next one answers. The default is `google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite`. For Groq, set `GROQ_API_KEY` and use `groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
 
 If npm reports "Cannot find native binding" after adding a package, delete `node_modules` and run `npm ci`. This is a [known npm bug](https://github.com/npm/cli/issues/4828).
 
@@ -121,10 +121,25 @@ The website's login cookie works as the session token for `/api`. Scripts cannot
 - A task passes only if the final order in the database, or the question Genie asked, is right. Genie's own claims never count.
 - Safety is checked again from the raw dataset, not with the app's own rules.
 - 23 of the 40 requests cannot be met as written, or are meant to be asked about. For example, Pune has no paneer biryani. For impossible ones Genie must say so and stay safe.
-- Each task is saved, so a run stopped by a free usage limit continues with the same command. `--ids 1,5` runs only those, `--pause 30` waits between tasks, `--fresh` starts again.
+- Each task is saved, so a run stopped by a free usage limit continues with the same command. `--ids 1,5` runs only those, `--rpm 14` keeps under the free tier's 15 model calls a minute (the default), `--fresh` starts again.
 
 <!-- evals:start -->
-Not run yet.
+Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-22. 40 of the 40 official sample orders.
+
+| Measure | Result |
+|---|---|
+| Task success | 39 of 40 (98%) |
+| Tasks that broke a safety, limit or consent rule | 1 |
+| Tool calls refused by the server | 1 |
+| Average tool calls per task | 3.5 |
+| Time per reply, without waiting for the free-tier limit | median 6.6 s, 95th percentile 14.3 s |
+| Average cost per task | $0.0062 (at Google's paid price. The free tier costs nothing) |
+
+Failures:
+
+| # | Request | What went wrong |
+|---|---|---|
+| 34 | a dessert under 150 (Hyderabad) | **₹272 offered or ordered, above the limit of ₹150** |
 <!-- evals:end -->
 
 ## Feature status
@@ -135,10 +150,10 @@ Not run yet.
 | M2 Commerce API | Built and tested |
 | M5 Guardrails | Allergen, diet, budget, ₹2,000 and injected-text rules built and tested, over the API and MCP |
 | M3 MCP server | Built; tested with the current and older official clients and MCP Inspector, locally |
-| M4 Genie | Built; ordering gate tested with a scripted model. Not yet run with a real model |
+| M4 Genie | Built; ordering gate tested with a scripted model, and run on all 40 sample orders with Gemini 3.5 Flash-Lite |
 | G1 Streaming and tool trace | Built; checked in a browser with the scripted model |
 | G3 Live tracking in chat | Built and tested |
-| M6 Evals | Script built and tested with scripted models. Not yet run with a real model, so there are no results |
+| M6 Evals | Built, tested, and run on all 40 sample orders; results above |
 | G2 memory, bonus | Not started |
 
 The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

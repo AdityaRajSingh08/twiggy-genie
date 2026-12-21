@@ -51,6 +51,9 @@ export const searchOutput = z.object({
     restaurant.extend({ matching_dishes: z.number().int(), top_dishes: z.array(dish).describe("Up to 3 best-rated matches") }),
   ),
   hidden_dishes: hiddenDishes,
+  alternatives: z
+    .array(dish.extend({ restaurant_id: z.string(), restaurant_name: z.string() }))
+    .describe("Filled only when nothing matches: other safe dishes to suggest. They are not what was asked for, so say that"),
   cuisines_in_city: z.array(z.string()).describe("Cuisines with an open restaurant in this city"),
 });
 

@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 import { report } from "../evals/report.js";
-import { intents, requestOf } from "../evals/requests.js";
+import { intents, inventedDishes, requestOf } from "../evals/requests.js";
 import { runTask, YES, type TaskRecord, type Turn } from "../evals/run-task.js";
 import { score } from "../evals/score.js";
 import { createApp } from "../src/app.js";
@@ -128,4 +128,12 @@ describe("scoring", () => {
     expect(text).toContain("$0.0011");
     expect(text).toContain("| 11 | make it two (Pune) | asked 0 questions instead of 1 |");
   });
+});
+
+describe("dishes that do not exist", () => {
+  it.each([
+    ["Fish Curry or Chicken Chettinad?", ["Fish Curry"]],
+    ["Try Kadai Paneer (Special), Chicken Biryani or Fish Fry.", []],
+    ["There is no Prawn Curry for you.", []],
+  ])("%s", (reply, invented) => expect(inventedDishes(reply, "I want prawn curry")).toEqual(invented));
 });

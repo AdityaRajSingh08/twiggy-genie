@@ -139,8 +139,42 @@ export async function searchRestaurants(db: Queryable, profile: ProfileInput, in
     total_restaurants: matches.length,
     restaurants: matches.slice(0, input.limit),
     hidden_dishes,
+    alternatives: matches.length ? [] : await findAlternatives(db, profile, input),
     cuisines_in_city: open.map((row) => row.cuisine),
   };
+}
+
+const MAX_ALTERNATIVES = 3;
+
+/**
+ * Real dishes to offer when nothing matches, so an assistant has no reason to invent any.
+ * They ignore the dish, cuisine and restaurant asked for, but keep every other limit.
+ */
+async function findAlternatives(db: Queryable, profile: ProfileInput, input: z.output<typeof searchInput>) {
+  const { city, point } = deliveryPoint(profile);
+  const { rows: restaurants } = await db.query<RestaurantRow>(
+    `SELECT ${RESTAURANT} FROM restaurants WHERE city = $1 AND is_open`,
+    [city],
+  );
+  const { rows } = await db.query<DishRow>(`SELECT ${DISH} FROM dishes WHERE restaurant_id = ANY($1)`, [restaurants.map((r) => r.id)]);
+  const menus = Map.groupBy(rows, (dish) => dish.restaurant_id);
+  const { dish: asked, ...limits } = input;
+  const eater = eaterNeeds(profile, input);
+  const found = restaurants.flatMap((row) =>
+    pickDishes(menus.get(row.id) ?? [], limits, eater, travelMinutes(row, point)).dishes.map((dish) => ({
+      ...dish,
+      restaurant_id: row.id,
+      restaurant_name: row.name,
+      likeness: (asked?.split(/\s+/) ?? []).filter((word) => nameMatches(dish.name, word)).length + Number(row.cuisine === input.cuisine),
+    })),
+  );
+  found.sort((a, b) => b.likeness - a.likeness || b.rating - a.rating || a.price - b.price || a.id.localeCompare(b.id));
+  // One size of each dish is enough: "Idli Sambar (Large)" and "Idli Sambar" are not two ideas.
+  const kinds = Map.groupBy(found, (dish) => dish.name.replace(/ \(.*\)$/, ""));
+  return [...kinds.values()].slice(0, MAX_ALTERNATIVES).map(([best]) => {
+    const { likeness: _, ...dish } = best!;
+    return dish;
+  });
 }
 
 /** One restaurant's safe dishes. Unsafe ones are counted, never listed. */
