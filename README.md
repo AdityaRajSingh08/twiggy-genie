@@ -2,7 +2,7 @@
 
 Order food from any AI assistant, over MCP. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
 
-**Work in progress.** Accounts, test tokens, restaurant search and menus work. The cart, orders, MCP server and Genie chat are not built yet.
+**Work in progress.** Accounts, test tokens, search, menus, carts and orders work. The MCP server and Genie chat are not built yet.
 
 ## Run it locally
 
@@ -39,6 +39,12 @@ Returns `{"token":"..."}`. Each call creates a fresh user. The token lasts 24 ho
 | `GET`, `PUT /api/profile` | session | Read or replace your profile |
 | `GET /api/restaurants` | session | Search your city: `cuisine`, `dish`, `restaurant`, `veg_only`, `exclude_allergens`, `max_price`, `min_rating`, `min_spice`, `max_spice`, `max_eta_minutes`, `include_closed`, `limit` |
 | `GET /api/restaurants/:id/menu` | session | Safe dishes at one restaurant |
+| `GET`, `DELETE /api/cart` | session | See or empty your cart |
+| `POST /api/cart/items` | session | Add a dish, or set its quantity (0 removes it) |
+| `POST /api/orders/preview` | session | Check the cart and get a confirmation id |
+| `POST /api/orders` | session | Place the order with that id |
+| `GET /api/orders`, `GET /api/orders/:id` | session | Order list, and live status of one order |
+| `POST /api/orders/:id/cancel` | session | Cancel before cooking starts |
 | `POST /api/mcp-token` | session | Create your 30-day MCP token; replaces the old one |
 | `POST /api/eval/token` | | Test user and token for automated tests |
 | `GET /health` | | Server and database check |
@@ -49,15 +55,20 @@ Returns `{"token":"..."}`. Each call creates a fresh user. The token lasts 24 ho
 - **Delivery time:** `prep_minutes` + straight-line distance at 25 km/h, rounded up. The brief gives no speed. If you share no exact location, the city centre is used.
 - **Open or closed:** decided by `is_open` only. `open_hours` is shown but does not block orders.
 - **Allergens:** everyday words are mapped to dataset labels, and "nuts" means both peanuts and tree nuts. The dataset has no fish label, so fish is found by dish name. For an allergy the data does not cover, such as sesame, every dish is blocked.
+- **Confirmation id:** random, belongs to one user and one exact cart, expires after 10 minutes and works once. If the cart, prices, address or profile change, it stops working.
+- **Asking again:** above ₹2,000 or above the profile budget, the first `place_order` call does not order. It returns a second id that needs a second call.
+- **Stated limit:** if the user gives a limit for an order, such as "under ₹300", a preview above it is refused.
+- **Fees:** none, because the brief and dataset mention none. The total is the sum of the dishes.
+- **Order status:** worked out from the time since the order was placed: accepted after 1 minute, preparing after 2, out for delivery when cooking ends, then delivered after the travel time. A restart loses nothing.
 - **Injected text:** restaurant descriptions are stored but never sent to any client.
 
 ## Feature status
 
 | Item | Status |
 |---|---|
-| M1 Auth and profile | Built and tested; carts and orders still to come |
-| M2 Commerce API | Search, menus and delivery time built and tested; carts and orders still to come |
-| M5 Guardrails | Allergen, diet and injected-text rules built; budget and ₹2,000 rules still to come |
+| M1 Auth and profile | Built and tested |
+| M2 Commerce API | Built and tested |
+| M5 Guardrails | Allergen, diet, budget, ₹2,000 and injected-text rules built and tested in the API |
 | M3, M4, M6, G1 to G3, bonus | Not started |
 
 AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

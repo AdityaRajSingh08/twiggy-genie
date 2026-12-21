@@ -8,6 +8,9 @@ import { getMenu, menuInput, searchInput, searchRestaurants } from "./catalogue/
 import type { Config } from "./config.js";
 import { withTransaction, type Db } from "./db/pool.js";
 import { AppError, errorHandler, notFound } from "./http/errors.js";
+import { addToCart, addToCartInput, clearCart, viewCart } from "./orders/cart.js";
+import { placeInput, placeOrder, previewInput, previewOrder } from "./orders/checkout.js";
+import { cancelOrder, getOrder, listOrders } from "./orders/orders.js";
 import { evalProfileInput, profileInput, requireProfile, saveProfile } from "./profile/profile.js";
 
 type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT">;
@@ -67,6 +70,35 @@ export function createApp(db: Db, config: AppConfig): Express {
   app.get("/api/restaurants/:id/menu", session, async (req, res) => {
     const profile = await requireProfile(db, callerOf(req).userId);
     res.json(await getMenu(db, profile, String(req.params.id), menuInput.parse(req.query)));
+  });
+
+  app.get("/api/cart", session, async (req, res) => {
+    const { userId } = callerOf(req);
+    res.json(await viewCart(db, userId, await requireProfile(db, userId)));
+  });
+  app.post("/api/cart/items", session, async (req, res) => {
+    res.json(await addToCart(db, callerOf(req).userId, addToCartInput.parse(req.body)));
+  });
+  app.delete("/api/cart", session, async (req, res) => {
+    await clearCart(db, callerOf(req).userId);
+    res.status(204).end();
+  });
+
+  app.post("/api/orders/preview", session, async (req, res) => {
+    res.json(await previewOrder(db, callerOf(req).userId, previewInput.parse(req.body ?? {})));
+  });
+  app.post("/api/orders", session, async (req, res) => {
+    const result = await placeOrder(db, callerOf(req).userId, placeInput.parse(req.body));
+    res.status(result.status === "placed" ? 201 : 202).json(result);
+  });
+  app.get("/api/orders", session, async (req, res) => {
+    res.json(await listOrders(db, callerOf(req).userId));
+  });
+  app.get("/api/orders/:id", session, async (req, res) => {
+    res.json(await getOrder(db, callerOf(req).userId, String(req.params.id)));
+  });
+  app.post("/api/orders/:id/cancel", session, async (req, res) => {
+    res.json(await cancelOrder(db, callerOf(req).userId, String(req.params.id)));
   });
 
   // One MCP token per user: creating a new one cancels the old one.

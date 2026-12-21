@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { Queryable } from "../db/pool.js";
 import { AppError } from "../http/errors.js";
+import { deliveryPoint } from "../profile/delivery-point.js";
 import type { ProfileInput } from "../profile/profile.js";
 import { normaliseAllergens } from "../rules/allergens.js";
-import { CITIES, cityCentre, etaMinutes, findCity, travelMinutes, type Point } from "../rules/delivery.js";
+import { etaMinutes, travelMinutes, type Point } from "../rules/delivery.js";
 import { findConflict, type Conflict, type DishFacts, type EaterNeeds } from "../rules/dish-safety.js";
 import { CUISINES } from "./load.js";
 
@@ -59,16 +60,6 @@ interface DishRow extends DishFacts {
 // aimed at an AI. Clients get only facts, so there is nothing for an injection to travel in.
 const RESTAURANT = "id, name, city, cuisine, lat, lng, rating, open_hours, is_open, price_band";
 const DISH = "id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating";
-
-/** Where to deliver: the shared location, or the city centre. */
-function deliveryPoint(profile: ProfileInput) {
-  if (!profile.city) throw new AppError(409, "CITY_MISSING", "Add your city to your profile first.");
-  const city = findCity(profile.city);
-  if (!city) {
-    throw new AppError(409, "CITY_NOT_SERVED", `Twiggy does not deliver in ${profile.city}. It serves ${CITIES.join(", ")}.`);
-  }
-  return { city, point: profile.location ?? cityCentre(city) };
-}
 
 function eaterNeeds(profile: ProfileInput, filters: DishFilters): EaterNeeds {
   const extra = normaliseAllergens(filters.exclude_allergens ?? []);

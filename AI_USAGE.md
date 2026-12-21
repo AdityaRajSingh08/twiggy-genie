@@ -4,3 +4,4 @@
 |---|---|---|---|
 | 21 Dec 2026 | Claude Code wrote the build plan, server setup, auth, profiles, eval token endpoint and tests | Automated tests, plus a manual run of the built server with a restart | Approved the plan, bonus order and budget rule; only the organisers' data may be used |
 | 22 Dec 2026 | Claude Code audited the dataset and wrote the loader, safety rules, search, menus, delivery time and tests | Every menu compared with the raw official files for 20 diet and allergy combinations | |
+| 22 Dec 2026 | Claude Code wrote carts, order preview, confirmation ids, placing, tracking and cancelling | Tests for expired, reused, stolen and outdated ids, and for five simultaneous orders | Approved asking again above the budget or ₹2,000, and blocking orders above a stated limit |
