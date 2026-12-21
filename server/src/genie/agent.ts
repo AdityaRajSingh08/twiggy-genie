@@ -60,7 +60,8 @@ export async function runGenie(turn: Turn) {
       stopWhen: isStepCount(MAX_STEPS),
       onEnd: () => mcp.close(),
       onError: async ({ error }) => {
-        console.error("Genie failed:", error);
+        // Only the message: the full error object contains the whole conversation.
+        console.error("Genie failed:", error instanceof Error ? error.message : "unknown error");
         await mcp.close();
       },
     });

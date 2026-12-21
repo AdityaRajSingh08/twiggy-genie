@@ -7,3 +7,4 @@
 | 22 Dec 2026 | Claude Code wrote carts, order preview, confirmation ids, placing, tracking and cancelling | Tests for expired, reused, stolen and outdated ids, and for five simultaneous orders | Approved asking again above the budget or ₹2,000, and blocking orders above a stated limit |
 | 22 Dec 2026 | Claude Code wrote the MCP server and its tests | Current and older official MCP clients over HTTP, and MCP Inspector | |
 | 22 Dec 2026 | Claude Code wrote the Genie agent, ordering gate, chat storage, live tracking and website | A scripted model that tries to order without permission; breaking the gate on purpose made its tests fail; full order in a browser at desktop and phone size, which found and fixed a crash | |
+| 22 Dec 2026 | Claude Code wrote the eval script, scoring and report | Planted bad behaviour (wrong quantity, unsafe food, no consent, no question) had to fail; a full offline run with a fake model was stopped and continued | |

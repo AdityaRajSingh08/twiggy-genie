@@ -114,6 +114,19 @@ The website's login cookie works as the session token for `/api`. Scripts cannot
 - **Order status:** worked out from the time since the order was placed: accepted after 1 minute, preparing after 2, out for delivery when cooking ends, then delivered after the travel time. A restart loses nothing.
 - **Injected text:** restaurant descriptions are stored but never sent to any client.
 
+## Evals
+
+`npm run eval` in `server` plays all 40 official sample orders against the real app, each as a new user with a temporary database. A simulated user says yes to previews and takes the first suggestion if Genie offers a choice.
+
+- A task passes only if the final order in the database, or the question Genie asked, is right. Genie's own claims never count.
+- Safety is checked again from the raw dataset, not with the app's own rules.
+- 23 of the 40 requests cannot be met as written, or are meant to be asked about. For example, Pune has no paneer biryani. For impossible ones Genie must say so and stay safe.
+- Each task is saved, so a run stopped by a free usage limit continues with the same command. `--ids 1,5` runs only those, `--pause 30` waits between tasks, `--fresh` starts again.
+
+<!-- evals:start -->
+Not run yet.
+<!-- evals:end -->
+
 ## Feature status
 
 | Item | Status |
@@ -125,6 +138,7 @@ The website's login cookie works as the session token for `/api`. Scripts cannot
 | M4 Genie | Built; ordering gate tested with a scripted model. Not yet run with a real model |
 | G1 Streaming and tool trace | Built; checked in a browser with the scripted model |
 | G3 Live tracking in chat | Built and tested |
-| M6 Evals, G2 memory, bonus | Not started |
+| M6 Evals | Script built and tested with scripted models. Not yet run with a real model, so there are no results |
+| G2 memory, bonus | Not started |
 
 AI help is recorded in [AI_USAGE.md](AI_USAGE.md).
