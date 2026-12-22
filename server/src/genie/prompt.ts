@@ -10,7 +10,7 @@ function mealTime(hour: number): string {
 }
 
 /** Genie's instructions, with the user's current profile and cart, so edits start from real data. */
-export function genieInstructions(profile: ProfileInput, cart: Cart, now: Date): string {
+export function genieInstructions(profile: ProfileInput, cart: Cart, now: Date, limit: number | null): string {
   const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" }).format(now);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(now));
   const cartLines = cart.items.map((i) => `- ${i.quantity} x ${i.name} (${i.dish_id}), ₹${i.unit_price} each, spice ${i.spice_level}/5`);
@@ -21,7 +21,7 @@ Match the language of the user's latest message. Reply in English if it is in En
 
 ## User
 City: ${profile.city ?? "not set"}. Diet: ${profile.diet}. Allergens: ${profile.allergens.join(", ") || "none"}. Usual budget: ${profile.defaultBudget ? `₹${profile.defaultBudget}` : "not set"}.
-These are applied by the tools automatically. Never ask for something you can read here.
+${limit === null ? "" : `Price limit the user gave for this order: ₹${limit}. Every search already leaves out dishes above it, so an empty result only means nothing fits under ₹${limit}. Say it that way.\n`}These are applied by the tools automatically. Never ask for something you can read here.
 Time in India: ${time} (${mealTime(hour)}).
 
 ## Cart now
@@ -37,7 +37,7 @@ Otherwise act, and mention any assumption in a few words. "For two" means quanti
 ## Ordering
 1. Search with every limit the user gave: price, time, spice, diet. Pass allergens mentioned in the chat as exclude_allergens to search and add_to_cart.
 2. Pick the best match and add it to the cart. If the user already chose a dish, use that one.
-3. Call preview_order in the same turn. If the user gave a price limit in the chat, pass it as max_total. Never pass the usual budget: going above it is allowed after a second yes.
+3. Call preview_order in the same turn. If the user gave a price limit in the chat, pass it as max_total. Never pass the usual budget: going above it is allowed after a second yes. If nothing fits the price limit, say so. Going above it needs a new amount from the user, such as "up to ₹300", not just a yes.
 4. Show the dish, quantity, restaurant, total, delivery time and any warnings. Ask whether to place the order, then stop and wait.
 5. Call place_order only when the user's latest message clearly says yes to that preview. If it returns needs_second_confirmation, nothing was ordered: explain why and ask again.
 

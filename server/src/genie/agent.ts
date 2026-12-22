@@ -4,6 +4,7 @@ import type { Db } from "../db/pool.js";
 import { viewCart } from "../orders/cart.js";
 import { requireProfile } from "../profile/profile.js";
 import { couldBeYes, shownConfirmationId } from "./consent.js";
+import { limitIn, statedLimit } from "./limit.js";
 import { genieInstructions } from "./prompt.js";
 
 const MAX_STEPS = 12;
@@ -26,6 +27,7 @@ function gatePlaceOrder(tools: ToolSet, history: UIMessage[], reply: string): To
   const { place_order, ...others } = tools;
   const shownId = shownConfirmationId(history);
   if (!place_order?.execute || !shownId || !couldBeYes(reply)) return others;
+  if (limitIn(reply)) return others; // "Yes, but under 200" needs a new preview.
   const execute = place_order.execute;
   return {
     ...others,
@@ -42,6 +44,22 @@ function gatePlaceOrder(tools: ToolSet, history: UIMessage[], reply: string): To
   };
 }
 
+/** Applies the user's own price limit to search and preview, even if the model forgets it. */
+function applyLimit(tools: ToolSet, limit: number | null): ToolSet {
+  if (limit === null) return tools;
+  const withInput = (name: string, change: (input: any) => object): ToolSet => {
+    const tool = tools[name];
+    if (!tool?.execute) return {};
+    const execute = tool.execute;
+    return { [name]: { ...tool, execute: (input: any, options: any) => execute(change(input), options) } as ToolSet[string] };
+  };
+  return {
+    ...tools,
+    ...withInput("search_restaurants", (input) => ({ ...input, max_price: Math.min(limit, Number(input.max_price) || limit) })),
+    ...withInput("preview_order", (input) => ({ ...input, max_total: limit })),
+  };
+}
+
 /** Runs one turn of the conversation and returns the model's stream. */
 export async function runGenie(turn: Turn) {
   const { db, userId, history, message } = turn;
@@ -51,10 +69,11 @@ export async function runGenie(turn: Turn) {
     transport: { type: "http", url: turn.mcpUrl, headers: { Authorization: `Bearer ${turn.token}` }, redirect: "error" },
   });
   try {
-    const tools = gatePlaceOrder((await mcp.tools()) as ToolSet, history, turn.text);
+    const limit = statedLimit([...history, message]);
+    const tools = gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text);
     return streamText({
       model: turn.model,
-      instructions: genieInstructions(profile, cart, new Date()),
+      instructions: genieInstructions(profile, cart, new Date(), limit),
       messages: await convertToModelMessages([...history.slice(-MAX_HISTORY), message]),
       tools,
       stopWhen: isStepCount(MAX_STEPS),

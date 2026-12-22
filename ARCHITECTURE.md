@@ -93,7 +93,7 @@ It asks one question only if the answer would change the order and nothing in th
 |---|---|
 | Allergens and diet | Code, at search, menu, cart, preview and placing |
 | Closed restaurants and other cities | Code |
-| Limit stated by the user | Code, once the model passes it on as `max_total` |
+| Limit stated by the user | Code. Genie reads it from the user's own words and applies it to search and preview. Other assistants must pass it as `max_total` |
 | Asking again above ₹2,000 or the budget | Code |
 | No order without a preview | Code |
 | No order without the user's yes | Code in Genie. In other assistants, the assistant itself (see Limits) |
@@ -173,6 +173,7 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 | Search reads a city's dishes and filters them in TypeScript | The same safety function runs everywhere | Fine for 3,000 dishes. A large catalogue would need filtering in SQL first |
 | Plain SQL, no ORM | Every query is easy to read and explain | More typing |
 | Provider chosen by a setting | Can move between Gemini and Groq without code changes | Instructions must suit more than one model |
+| Genie's code reads the user's price limit | In an early eval, "a dessert under 150" found nothing, and the model searched again without the limit and ordered a ₹272 idli. Now code adds the limit to every search and preview until an order is placed or the user names a new one | Going above the limit needs a new amount, such as "up to 300". A plain yes is not enough |
 | Backup model | Free-tier models are often busy. If the first gives an error or no reply in 12 seconds, the next answers, and the failed one rests for 60 seconds | The backup is a weaker model. Evals measure only the first |
 | Search returns real alternatives when nothing matches | In the first real eval run, Genie offered "Fish Curry", which nobody sells. Now it can offer up to 3 safe dishes that exist, and the evals fail any reply that names a dish the tools never returned | The alternatives keep the user's other limits, so sometimes there are none |
 | The yes check uses a word list | Predictable and testable in English, Hindi and Hinglish | An unusual yes means the user is asked once more. |
@@ -183,7 +184,7 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 - **Other assistants must ask their own user.** `/mcp` can require a preview and a matching id, but it cannot see whether Claude or Cursor showed the preview to a person. Only Genie's gate covers that.
 - **One server process.** The rate limits and the "one reply at a time" check are kept in memory. Running several copies would need them in Postgres or Redis. Cart and order safety would not change, because that is in the database.
 - **Delivery time is an estimate.** It uses straight-line distance at 25 km/h, because the brief gives no speed.
-- **A stated limit depends on the model.** Code refuses a preview above `max_total`, but only if the model passes it. In eval 34, "a dessert under 150" found no desserts; the model searched again without the limit and ordered a ₹272 idli. Code never saw the ₹150.
+- **A stated limit is found by pattern.** Genie's code understands phrases such as "under 150", "₹300 tak" and "up to 2k". An unusual phrase is left to the model, which should pass it as `max_total`. Other assistants on `/mcp` must always pass it themselves.
 - **Fish has no label in the dataset.** It is found by dish name. That covers the only fish dish today, Fish Fry, but a new dish such as "Surmai Curry" would be missed.
 
 ## How it is tested

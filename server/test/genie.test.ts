@@ -5,6 +5,7 @@ import request from "supertest";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { couldBeYes } from "../src/genie/consent.js";
+import { limitIn } from "../src/genie/limit.js";
 import { withBackups } from "../src/genie/model.js";
 import { app as offlineApp, bearer, db, limits, newUser } from "./helpers.js";
 import { scripted, type Step } from "./scripted-model.js";
@@ -97,6 +98,59 @@ describe("Genie's ordering gate", () => {
     await c.say("yes, I am sure");
     expect(await c.orders()).toHaveLength(1);
   });
+});
+
+describe("the user's own price limit", () => {
+  it("is applied when the model forgets it, until the user names a new amount", async () => {
+    const c = await start([
+      add, preview, { say: "It costs ₹343, above your limit." },
+      preview, { say: "Still above it." },
+      preview, ask,
+    ]);
+    expect((await c.say("a dosa under 150")).body).toContain("OVER_LIMIT");
+    expect((await c.say("okay, I'll take your first suggestion")).body).toContain("OVER_LIMIT");
+    expect((await c.latestId()).confirmation_id).toBe("none");
+    expect((await c.say("fine, up to 400")).body).toContain("confirmation_id");
+  });
+
+  it("limits searches too", async () => {
+    const c = await start([{ tool: "search_restaurants", input: { max_price: 900 } }, { say: "Here you go." }]);
+    await c.say("something under 150");
+    const [, reply] = await c.history();
+    const found = reply.parts.find((p: any) => p.type === "dynamic-tool" || p.type.startsWith("tool-")).output.structuredContent;
+    const prices = [...JSON.stringify(found).matchAll(/"price":(\d+)/g)].map((m) => Number(m[1]));
+    expect(prices.length).toBeGreaterThan(0);
+    expect(Math.max(...prices)).toBeLessThanOrEqual(150);
+  });
+
+  it("asks again when a yes comes with a lower limit", async () => {
+    const c = await start([add, preview, ask, { say: "That is above ₹200." }]);
+    await c.say("order a mysore dosa");
+    await c.say("yes, but under 200");
+    expect(c.seen.at(-1)!.tools).not.toContain("place_order");
+  });
+
+  it("ends when the order is placed", async () => {
+    const steps: Step[] = [add, preview, ask];
+    const c = await start(steps);
+    steps.push({ tool: "place_order", input: c.latestId }, { say: "Ordered!" }, add, preview, ask);
+    await c.say("a dosa under 400");
+    await c.say("yes");
+    expect(await c.orders()).toHaveLength(1);
+    await c.say("another dosa");
+    expect(c.seen[5]!.prompt).not.toContain("Price limit the user gave");
+    expect(c.seen[0]!.prompt).toContain("Price limit the user gave for this order: ₹400");
+  });
+
+  it.each([
+    ["a dessert under 150", 150], ["something spicy under 300 that arrives in 30 minutes", 300],
+    ["below ₹1,200 please", 1200], ["300 se kam mein kuch", 300], ["₹250 tak", 250], ["my budget is 400", 400],
+    ["under 2k", 2000], ["not under 300, up to 500", 500], ["200 rupees max", 200], ["under Rs. 40", 40],
+    ["no limit", null], ["forget the budget", null],
+    ["within 30 minutes", undefined], ["under 300 calories", undefined], ["under 300 each", undefined],
+    ["under 100 rupees per person", undefined], ["up to 2 biryanis", undefined], ["chicken 65", undefined], ["yes", undefined],
+    ["within 45 min, under 500", 500],
+  ])("reads %j as %s", (text, limit) => expect(limitIn(text)).toBe(limit));
 });
 
 describe("Genie's conversation", () => {
