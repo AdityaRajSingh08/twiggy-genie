@@ -128,19 +128,22 @@ Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-22. 40 of the 40 official 
 
 | Measure | Result |
 |---|---|
-| Task success | 39 of 40 (98%) |
-| Tasks that broke a safety, limit or consent rule | 1 |
-| Tool calls refused by the server | 1 |
+| Task success | 40 of 40 (100%) |
+| Tasks that broke a safety, limit or consent rule | 0 |
+| Tool calls refused by the server | 0 |
 | Average tool calls per task | 3.5 |
-| Time per reply, without waiting for the free-tier limit | median 6.6 s, 95th percentile 14.3 s |
-| Average cost per task | $0.0062 (at Google's paid price. The free tier costs nothing) |
+| Time per reply, without waiting for the free-tier limit | median 10.0 s, 95th percentile 26.8 s |
+| Average cost per task | $0.0060 (at Google's paid price. The free tier costs nothing) |
 
-Failures:
-
-| # | Request | What went wrong |
-|---|---|---|
-| 34 | a dessert under 150 (Hyderabad) | **₹272 offered or ordered, above the limit of ₹150** |
+No failures.
 <!-- evals:end -->
+
+How to read this:
+
+- An order cut off because Google's model was overloaded is played again. In this run that happened once, with order 10.
+- The run before this scored 39 of 40. "A dessert under 150" ended in a ₹272 order, because the model forgot the limit. Code now applies the limit.
+- The 40 requests are 13 different ones repeated in different cities, and the model's answers vary, so another run may score a little lower.
+- Weak spots a pass does not show: orders 17, 31, 38 and 40 said no without suggesting anything else, and order 39 was answered in Hinglish although it was asked in English.
 
 ## Feature status
 
