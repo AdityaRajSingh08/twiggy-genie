@@ -2,7 +2,9 @@
 
 Order food by chatting with Genie, or from any AI assistant over MCP. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
 
-**Work in progress.** Everything below runs locally. Nothing is deployed yet. Genie has been run on all 40 official sample orders with a real model (results below).
+**Live: https://twiggy-genie-5ibi.onrender.com** (MCP server: `https://twiggy-genie-5ibi.onrender.com/mcp`)
+
+The first visit after a quiet spell can take about a minute, because the free server sleeps. Genie has been run on all 40 official sample orders with a real model (results below).
 
 ## Run it locally
 
@@ -20,7 +22,7 @@ npm run dev    # terminal 2: website, API and MCP on http://localhost:4000
 npm test       # starts its own temporary database
 ```
 
-To chat with Genie, put a free `GEMINI_API_KEY` from Google AI Studio in `server/.env`. `GENIE_MODEL` is a comma-separated list: if the first model is busy, over its limit or silent for 12 seconds, the next one answers. The default is `google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite`. For Groq, set `GROQ_API_KEY` and use `groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
+To chat with Genie, put a free `GEMINI_API_KEY` from Google AI Studio in `server/.env`. `GENIE_MODEL` is a comma-separated list: if the first model is busy, over its limit or silent for 5 seconds, the next one answers. The default is `google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite`. For Groq, set `GROQ_API_KEY` and use `groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
 
 If npm reports "Cannot find native binding" after adding a package, delete `node_modules` and run `npm ci`. This is a [known npm bug](https://github.com/npm/cli/issues/4828).
 
@@ -166,12 +168,12 @@ How to read this:
 | M1 Auth and profile | Built and tested |
 | M2 Commerce API | Built and tested |
 | M5 Guardrails | Allergen, diet, budget, ₹2,000 and injected-text rules built and tested, over the API and MCP |
-| M3 MCP server | Built; tested with the current and older official clients and MCP Inspector, locally |
+| M3 MCP server | Built; tested with the current and older official clients and MCP Inspector, and checked on the live site |
 | M4 Genie | Built; ordering gate tested with a scripted model, and run on all 40 sample orders with Gemini 3.5 Flash-Lite |
-| G1 Streaming and tool trace | Built; checked in a browser with the scripted model |
+| G1 Streaming and tool trace | Built; checked in a browser with the scripted model, and used with Gemini on the live site |
 | G3 Live tracking in chat | Built and tested |
 | M6 Evals | Built, tested, and run on all 40 sample orders; results above |
-| Deployment | Setup files ready, and the production build checked locally. Not online yet |
+| Deployment | Live on Render and Neon. `npm run smoke` passes on the live site, and a real order was placed and cancelled through Genie |
 | G2 memory, bonus | Not started |
 
 The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

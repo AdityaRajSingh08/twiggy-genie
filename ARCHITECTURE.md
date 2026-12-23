@@ -176,7 +176,7 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 | Plain SQL, no ORM | Every query is easy to read and explain | More typing |
 | Provider chosen by a setting | Can move between Gemini and Groq without code changes | Instructions must suit more than one model |
 | Genie's code reads the user's price limit | In an early eval, "a dessert under 150" found nothing, and the model searched again without the limit and ordered a ₹272 idli. Now code adds the limit to every search and preview until an order is placed or the user names a new one | Going above the limit needs a new amount, such as "up to 300". A plain yes is not enough |
-| Backup model | Free-tier models are often busy. If the first gives an error or no reply in 12 seconds, the next answers, and the failed one rests for 60 seconds | The backup is a weaker model. Evals measure only the first |
+| Backup model | Free-tier models are often busy. If the first gives an error or no reply in 5 seconds, the next answers, and the failed one rests for 60 seconds | The backup is a weaker model. Evals measure only the first |
 | Search returns real alternatives when nothing matches | In the first real eval run, Genie offered "Fish Curry", which nobody sells. Now it can offer up to 3 safe dishes that exist, and the evals fail any reply that names a dish the tools never returned | The alternatives keep the user's other limits, so sometimes there are none |
 | The yes check uses a word list | Predictable and testable in English, Hindi and Hinglish | An unusual yes means the user is asked once more. |
 | Chat history stays on the server | A browser cannot fake an earlier preview | One conversation per user |
@@ -184,6 +184,7 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 ## Limits
 
 - **Other assistants must ask their own user.** `/mcp` can require a preview and a matching id, but it cannot see whether Claude or Cursor showed the preview to a person. Only Genie's gate covers that.
+- **Visitors are told apart by a proxy count.** Render puts several proxies in front of the server. `TRUST_PROXY=3` was measured on the live site: with 1 or 2, different visitors shared one request limit. With 3, each visitor has their own, and a faked `X-Forwarded-For` does not get around it. If Render changes its setup, it must be measured again.
 - **One server process.** The rate limits and the "one reply at a time" check are kept in memory. Running several copies would need them in Postgres or Redis. Cart and order safety would not change, because that is in the database.
 - **Delivery time is an estimate.** It uses straight-line distance at 25 km/h, because the brief gives no speed.
 - **A stated limit is found by pattern.** Genie's code understands phrases such as "under 150", "₹300 tak" and "up to 2k". An unusual phrase is left to the model, which should pass it as `max_total`. Other assistants on `/mcp` must always pass it themselves.

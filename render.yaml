@@ -15,8 +15,10 @@ services:
     startCommand: cd server && npm start
     healthCheckPath: /live
     envVars:
+      # Proxies between a visitor and this server, measured on the live site. With 1 or 2, visitors
+      # share one request limit, because the address seen is that of a Render or Cloudflare machine.
       - key: TRUST_PROXY
-        value: 1
+        value: 3
       # Secrets: Render asks for these. They are never stored in this repository.
       - key: DATABASE_URL
         sync: false

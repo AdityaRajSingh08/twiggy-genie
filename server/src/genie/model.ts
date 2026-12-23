@@ -5,7 +5,7 @@ import type { Config } from "../config.js";
 
 type Model = Exclude<LanguageModel, string> & { specificationVersion: "v4" };
 
-const START_TIMEOUT_MS = 12_000;
+const START_TIMEOUT_MS = 5_000;
 const REST_MS = 60_000;
 
 /**
