@@ -38,12 +38,14 @@ interface CartRow extends DishFacts, Point {
   is_open: boolean;
 }
 
-const DISH_WITH_RESTAURANT = `
+export type DishWithRestaurant = Omit<CartRow, "quantity">;
+
+export const DISH_WITH_RESTAURANT = `
   d.id AS dish_id, d.name, d.veg_type, d.jain_friendly, d.allergens, d.price, d.prep_minutes, d.spice_level,
   r.id AS restaurant_id, r.name AS restaurant_name, r.city, r.cuisine, r.is_open, r.lat, r.lng`;
 
 /** Every reason this dish cannot be ordered now. Used when adding, viewing, previewing and placing. */
-function findProblems(row: Omit<CartRow, "quantity">, profile: ProfileInput, excluded: readonly string[]) {
+export function findProblems(row: DishWithRestaurant, profile: ProfileInput, excluded: readonly string[]) {
   const problems: { code: string; message: string; dish_id: string }[] = [];
   const add = (code: string, message: string) => problems.push({ code, message, dish_id: row.dish_id });
   const conflict = findConflict(row, { diet: profile.diet, allergens: [...profile.allergens, ...excluded] });
@@ -132,7 +134,7 @@ export async function addToCart(db: Db, userId: string, input: z.output<typeof a
       throw new AppError(409, "TOO_MANY", `At most ${MAX_QUANTITY} of one dish can be ordered.`);
     }
 
-    const { rows } = await tx.query<Omit<CartRow, "quantity">>(
+    const { rows } = await tx.query<DishWithRestaurant>(
       `SELECT ${DISH_WITH_RESTAURANT} FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE d.id = $1`,
       [input.dish_id],
     );

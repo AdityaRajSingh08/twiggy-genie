@@ -1,7 +1,8 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
-export type Step = { say: string } | { tool: string; input: object | (() => Promise<object>) };
+type Call = { tool: string; input: object | (() => Promise<object>) };
+export type Step = { say: string } | Call | { together: Call[] };
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
@@ -16,14 +17,18 @@ export function scripted(steps: Step[], delay = 0) {
       seen.push({ tools: (tools ?? []).map((t) => t.name).sort(), prompt: JSON.stringify(prompt) });
       const step = steps[seen.length - 1];
       if (!step) throw new Error("The script has no more steps");
-      const id = `call-${Math.random()}`;
-      const chunks: any[] =
-        "say" in step
-          ? [{ type: "text-start", id }, { type: "text-delta", id, delta: step.say }, { type: "text-end", id }]
-          : [{
-              type: "tool-call", toolCallId: id, toolName: step.tool,
-              input: JSON.stringify(typeof step.input === "function" ? await step.input() : step.input),
-            }];
+      const id = `text-${Math.random()}`;
+      const chunks: any[] = [];
+      if ("say" in step) {
+        chunks.push({ type: "text-start", id }, { type: "text-delta", id, delta: step.say }, { type: "text-end", id });
+      } else {
+        for (const { tool, input } of "together" in step ? step.together : [step]) {
+          chunks.push({
+            type: "tool-call", toolCallId: `call-${Math.random()}`, toolName: tool,
+            input: JSON.stringify(typeof input === "function" ? await input() : input),
+          });
+        }
+      }
       chunks.push({ type: "finish", finishReason: { unified: "say" in step ? "stop" : "tool-calls", raw: undefined }, usage });
       return { stream: simulateReadableStream({ chunks, initialDelayInMs: delay, chunkDelayInMs: delay }) };
     },

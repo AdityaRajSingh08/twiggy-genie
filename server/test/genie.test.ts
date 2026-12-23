@@ -41,8 +41,8 @@ afterEach(async () => {
 });
 afterAll(() => db.end());
 
-const add: Step = { tool: "add_to_cart", input: { dish_id: "D0001" } };
-const preview: Step = { tool: "preview_order", input: {} };
+const add = { tool: "add_to_cart", input: { dish_id: "D0001" } };
+const preview = { tool: "preview_order", input: {} };
 const ask: Step = { say: "Mysore Masala Dosa, ₹343. Shall I place it?" };
 
 describe("Genie's ordering gate", () => {
@@ -247,8 +247,65 @@ describe("backup models", () => {
     expect(await withBackups([silent, works], 50).doStream(prompt)).toBe(answer);
   });
 
+  it("still uses a slow model when the faster one fails", async () => {
+    const slow = new MockLanguageModelV4({ doStream: async () => { await new Promise((r) => setTimeout(r, 150)); return answer; } });
+    const busy = new MockLanguageModelV4({ doStream: async () => { throw new Error("high demand"); } });
+    const model = withBackups([slow, busy], 30);
+    expect(await model.doStream(prompt)).toBe(answer);
+    expect(await model.doStream(prompt)).toBe(answer);
+  });
+
+  it("asks a resting model again when the others fail", async () => {
+    let healthy = false;
+    const first = new MockLanguageModelV4({ doStream: async () => { if (!healthy) throw new Error("high demand"); return answer; } });
+    const second = new MockLanguageModelV4({ doStream: async () => { if (healthy) throw new Error("high demand"); return answer; } });
+    const model = withBackups([first, second]);
+    await model.doStream(prompt);
+    healthy = true;
+    expect(await model.doStream(prompt)).toBe(answer);
+  });
+
+  it("stops every model when the caller gives up", async () => {
+    const waiting = () => new MockLanguageModelV4({
+      doStream: ({ abortSignal }) => new Promise((_, reject) => abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason))),
+    });
+    const caller = new AbortController();
+    const answered = withBackups([waiting(), waiting()], 10).doStream({ ...prompt, abortSignal: caller.signal });
+    setTimeout(() => caller.abort(new Error("closed")), 40);
+    await expect(answered).rejects.toThrow("closed");
+  });
+
   it("reports the failure when every model fails", async () => {
     const busy = () => new MockLanguageModelV4({ doStream: async () => { throw new Error("high demand"); } });
     await expect(withBackups([busy(), busy()]).doStream(prompt)).rejects.toThrow("high demand");
+  });
+});
+
+it("runs tools in the order asked, even when they are asked for together", async () => {
+  const c = await start([{ together: [add, preview] }, ask]);
+  await c.say("a mysore dosa");
+  const parts = (await c.history()).at(-1).parts.filter((p: any) => p.output);
+  expect(parts).toHaveLength(2);
+  expect(parts[1].output.isError).toBeFalsy();
+  expect(parts[1].output.structuredContent.cart.items).toHaveLength(1);
+});
+
+describe("the user's usual order", () => {
+  it("is given to Genie with its ids, and ordering it still needs a yes", async () => {
+    const steps: Step[] = [add, preview, ask];
+    const c = await start(steps);
+    await c.say("a mysore dosa");
+    expect(c.seen[0]!.prompt).toContain("No past orders");
+    steps.push({ tool: "place_order", input: c.latestId }, { say: "Ordered!" });
+    await c.say("yes");
+    expect(await c.orders()).toHaveLength(1);
+
+    steps.push(add, preview, ask);
+    await c.say("order my usual");
+    const turn = c.seen[5]!;
+    expect(turn.prompt).toContain("(D0001)");
+    expect(turn.prompt).toContain("Ordered once");
+    expect(turn.tools).not.toContain("place_order");
+    expect(await c.orders()).toHaveLength(1);
   });
 });

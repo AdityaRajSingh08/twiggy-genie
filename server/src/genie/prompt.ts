@@ -1,4 +1,5 @@
 import type { Cart } from "../orders/cart.js";
+import type { UsualOrder } from "../orders/usual.js";
 import type { ProfileInput } from "../profile/profile.js";
 
 function mealTime(hour: number): string {
@@ -9,8 +10,27 @@ function mealTime(hour: number): string {
   return "dinner";
 }
 
-/** Genie's instructions, with the user's current profile and cart, so edits start from real data. */
-export function genieInstructions(profile: ProfileInput, cart: Cart, now: Date, limit: number | null): string {
+function describeUsual(usual: UsualOrder | null): string {
+  if (!usual) return "No past orders. If the user asks for their usual, say you do not know it yet and ask what they feel like.";
+  const { times_ordered: times, items, restaurant, total, problems } = usual;
+  const dishes = items.map((i) => `${i.quantity} x ${i.name} (${i.dish_id})`).join(", ");
+  const about = `${dishes} from ${restaurant.name}, ₹${total} today. ${times > 1 ? `Ordered ${times} times.` : "Ordered once, so call it their last order, not their usual."}`;
+  return problems.length
+    ? `${about}\nIt cannot be ordered now: ${problems.map((p) => p.message).join(" ")} If the user asks for their usual, say why and search for something similar.`
+    : `${about}\nIf the user asks for their usual, or the same as before, add exactly these dishes and quantities without searching, then preview. Do not bring it up otherwise.`;
+}
+
+interface Context {
+  profile: ProfileInput;
+  cart: Cart;
+  usual: UsualOrder | null;
+  now: Date;
+  /** The price limit the user stated in the chat. */
+  limit: number | null;
+}
+
+/** Genie's instructions, with the user's current profile, cart and habits, so it starts from real data. */
+export function genieInstructions({ profile, cart, usual, now, limit }: Context): string {
   const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" }).format(now);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(now));
   const cartLines = cart.items.map((i) => `- ${i.quantity} x ${i.name} (${i.dish_id}), ₹${i.unit_price} each, spice ${i.spice_level}/5`);
@@ -27,6 +47,9 @@ Time in India: ${time} (${mealTime(hour)}).
 ## Cart now
 ${cart.restaurant ? `From ${cart.restaurant.name} (${cart.restaurant.id}), total ₹${cart.total}:\n${cartLines.join("\n")}` : "Empty."}
 
+## Their usual order
+${describeUsual(usual)}
+
 ## Ask or act
 Ask exactly one short question, and use no tools, only when the answer would change what you order and nothing above answers it:
 - there is no dish, cuisine, taste, meal or limit at all, as in "something nice"
@@ -35,7 +58,7 @@ The whole reply is then a single sentence with one question mark. Put any exampl
 Otherwise act, and mention any assumption in a few words. "For two" means quantity 2. "Spicy" means min_spice 3. "Not spicy", "mild" and "light" mean max_spice 1.
 
 ## Ordering
-1. Search with every limit the user gave: price, time, spice, diet. Pass allergens mentioned in the chat as exclude_allergens to search and add_to_cart.
+1. Unless it is their usual, search with every limit the user gave: price, time, spice, diet. Pass allergens mentioned in the chat as exclude_allergens to search and add_to_cart.
 2. Pick the best match and add it to the cart. If the user already chose a dish, use that one.
 3. Call preview_order in the same turn. If the user gave a price limit in the chat, pass it as max_total. Never pass the usual budget: going above it is allowed after a second yes. If nothing fits the price limit, say so. Going above it needs a new amount from the user, such as "up to ₹300", not just a yes.
 4. Show the dish, quantity, restaurant, total, delivery time and any warnings. Ask whether to place the order, then stop and wait.

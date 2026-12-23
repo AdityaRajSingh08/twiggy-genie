@@ -12,6 +12,8 @@ const STARTERS = [
   "What is good for right now?",
 ];
 
+interface Usual { times_ordered: number; items: { name: string; quantity: number }[]; problems: unknown[] }
+
 const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
 
 // Only the new message is sent. The server keeps the conversation.
@@ -40,6 +42,7 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
   const { messages, sendMessage, setMessages, status, error, clearError } = useChat({ messages: history, transport });
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
+  const [usual, setUsual] = useState<Usual | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
 
@@ -52,6 +55,12 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
     // The braces matter: newer browsers return a promise here, which React would treat as a cleanup function.
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, status]);
+
+  const empty = messages.length === 0;
+  useEffect(() => {
+    // Only a shortcut: if it cannot be loaded, the user can still type.
+    if (empty) api<Usual | null>("/usual").then(setUsual, () => setUsual(null));
+  }, [empty]);
 
   function send(text: string) {
     if (!text.trim() || busy) return;
@@ -83,6 +92,11 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
               {profile.allergens.length > 0 && `Always hidden: dishes with ${profile.allergens.join(", ").replaceAll("_", " ")}.`}
             </p>
             <div className="starters">
+              {usual && !usual.problems.length && (
+                <button className="quiet" onClick={() => send(usual.times_ordered > 1 ? "Order my usual" : "Order the same as last time")}>
+                  {usual.times_ordered > 1 ? "My usual" : "Same as last time"}: {usual.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}
+                </button>
+              )}
               {STARTERS.map((text) => <button key={text} className="quiet" onClick={() => send(text)}>{text}</button>)}
             </div>
           </div>

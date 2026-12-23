@@ -19,6 +19,7 @@ import { createTwiggyMcpServer } from "./mcp/server.js";
 import { addToCart, addToCartInput, clearCart, viewCart } from "./orders/cart.js";
 import { placeInput, placeOrder, previewInput, previewOrder } from "./orders/checkout.js";
 import { cancelOrder, getOrder, listOrders } from "./orders/orders.js";
+import { usualOrder } from "./orders/usual.js";
 import { evalProfileInput, profileInput, requireProfile, saveProfile } from "./profile/profile.js";
 
 type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIMIT" | "CHAT_RATE_LIMIT">;
@@ -115,6 +116,10 @@ export function createApp(db: Db, config: AppConfig, model: LanguageModel | null
   });
   app.get("/api/orders", session, async (req, res) => {
     res.json(await listOrders(db, callerOf(req).userId));
+  });
+  app.get("/api/usual", session, async (req, res) => {
+    const { userId } = callerOf(req);
+    res.json(await usualOrder(db, userId, await requireProfile(db, userId)));
   });
   app.get("/api/orders/:id", session, async (req, res) => {
     res.json(await getOrder(db, callerOf(req).userId, String(req.params.id)));

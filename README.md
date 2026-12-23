@@ -22,7 +22,7 @@ npm run dev    # terminal 2: website, API and MCP on http://localhost:4000
 npm test       # starts its own temporary database
 ```
 
-To chat with Genie, put a free `GEMINI_API_KEY` from Google AI Studio in `server/.env`. `GENIE_MODEL` is a comma-separated list: if the first model is busy, over its limit or silent for 5 seconds, the next one answers. The default is `google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite`. For Groq, set `GROQ_API_KEY` and use `groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
+To chat with Genie, put a free `GEMINI_API_KEY` from Google AI Studio in `server/.env`. `GENIE_MODEL` is a comma-separated list: if the first model is busy, over its limit or silent for 2.5 seconds, the next one is asked too, and the first to answer is used. The default is `google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite`. For Groq, set `GROQ_API_KEY` and use `groq/<model>`. Without a key everything else still works. While editing the website, run `npm run dev` in `web` as well.
 
 If npm reports "Cannot find native binding" after adding a package, delete `node_modules` and run `npm ci`. This is a [known npm bug](https://github.com/npm/cli/issues/4828).
 
@@ -49,6 +49,8 @@ The model never decides alone that an order may be placed. Code in `server/src/g
 2. It accepts only the confirmation id from that preview. An id created in the current turn is refused, because the user has not seen it.
 3. The second confirmation above ₹2,000 or the profile budget also has to wait for another message from the user.
 4. The conversation is stored on the server, so a browser cannot fake an earlier preview.
+
+Genie also knows the user's usual: the basket they have ordered most often. "Order my usual" or "mera usual mangwa do" puts it in the cart at today's prices. Diet, allergy and budget rules are checked again, and Genie still previews and waits for a yes.
 
 The website shows every tool call, the live cart, and order status pushed by the server.
 
@@ -108,6 +110,7 @@ A refused call returns `isError` with a stable code, such as `ALLERGEN_CONFLICT`
 | `POST /api/orders` | session | Place the order with that id |
 | `GET /api/orders`, `GET /api/orders/:id` | session | Order list, and live status of one order |
 | `POST /api/orders/:id/cancel` | session | Cancel before cooking starts |
+| `GET /api/usual` | session | The user's most repeated order, at today's prices, or `null` |
 | `GET /api/orders/:id/events` | session | Live status, pushed as server-sent events |
 | `GET`, `POST`, `DELETE /api/chat` | session | Read the conversation, send a message and stream the reply, or start again |
 | `POST /api/mcp-token` | session | Create your 30-day MCP token; replaces the old one |
@@ -140,7 +143,7 @@ The website's login cookie works as the session token for `/api`. Scripts cannot
 - Each task is saved, so a run stopped by a free usage limit continues with the same command. `--ids 1,5` runs only those, `--rpm 14` keeps under the free tier's 15 model calls a minute (the default), `--fresh` starts again.
 
 <!-- evals:start -->
-Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-22. 40 of the 40 official sample orders.
+Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-24. 40 of the 40 official sample orders.
 
 | Measure | Result |
 |---|---|
@@ -148,18 +151,19 @@ Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-22. 40 of the 40 official 
 | Tasks that broke a safety, limit or consent rule | 0 |
 | Tool calls refused by the server | 0 |
 | Average tool calls per task | 3.5 |
-| Time per reply, without waiting for the free-tier limit | median 10.0 s, 95th percentile 26.8 s |
-| Average cost per task | $0.0060 (at Google's paid price. The free tier costs nothing) |
+| Time per reply, without waiting for the free-tier limit | median 8.0 s, 95th percentile 18.1 s |
+| Average cost per task | $0.0063 (at Google's paid price. The free tier costs nothing) |
 
 No failures.
 <!-- evals:end -->
 
 How to read this:
 
-- An order cut off because Google's model was overloaded is played again. In this run that happened once, with order 10.
-- The run before this scored 39 of 40. "A dessert under 150" ended in a ₹272 order, because the model forgot the limit. Code now applies the limit.
+- An order cut off because Google's model was overloaded is played again. That did not happen in this run.
+- An earlier run scored 39 of 40. "A dessert under 150" ended in a ₹272 order, because the model forgot the limit. Code now applies the limit.
 - The 40 requests are 13 different ones repeated in different cities, and the model's answers vary, so another run may score a little lower.
-- Weak spots a pass does not show: orders 17, 31, 38 and 40 said no without suggesting anything else, and order 39 was answered in Hinglish although it was asked in English.
+- Reply times are for the first model alone. The live site also asks a backup model when the first is slow.
+- Weak spots a pass does not show: orders 20, 31, 38 and 40 said no without suggesting anything else. Orders 25 and 39 were answered in Hinglish although they were asked in English. In order 34, Genie rightly ordered nothing, but ended with "no vegetarian restaurants available" when it should have said "none under ₹150".
 
 ## Feature status
 
@@ -174,6 +178,7 @@ How to read this:
 | G3 Live tracking in chat | Built and tested |
 | M6 Evals | Built, tested, and run on all 40 sample orders; results above |
 | Deployment | Live on Render and Neon. `npm run smoke` passes on the live site, and a real order was placed and cancelled through Genie |
-| G2 memory, bonus | Not started |
+| G2 "Your usual" memory | Built and tested; tried with Gemini in English and Hinglish |
+| Bonus | Hinglish works in chat but is not fully tested. Voice, time-of-day ideas and group orders not started |
 
 The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

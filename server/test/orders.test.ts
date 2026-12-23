@@ -276,3 +276,51 @@ describe("after ordering", () => {
     expect((await a.u.call("get", `/api/orders/${a.id}`)).body.status).toBe("PLACED");
   });
 });
+
+describe("usual order", () => {
+  type User = Awaited<ReturnType<typeof user>>;
+  const order = async (u: User, dish_id: string, quantity = 1) => {
+    await u.add(dish_id, { quantity, replace_cart: true }).expect(200);
+    return (await u.place((await u.preview()).body.confirmation_id).expect(201)).body.order.order_id as string;
+  };
+  const usual = async (u: User) => (await u.call("get", "/api/usual").expect(200)).body;
+
+  it("is the most repeated basket, not the latest one", async () => {
+    const u = await user({ defaultBudget: 5000 });
+    expect(await usual(u)).toBeNull();
+    await order(u, cheap.id, 2);
+    await order(u, cheap.id, 2);
+    await order(u, otherKitchen.id);
+    expect(await usual(u)).toMatchObject({
+      times_ordered: 2,
+      items: [{ dish_id: cheap.id, quantity: 2, unit_price: cheap.price }],
+      total: cheap.price * 2,
+      problems: [],
+    });
+  });
+
+  it("is the latest order when nothing was repeated, and ignores cancelled ones", async () => {
+    const u = await user({ defaultBudget: 5000 });
+    await order(u, cheap.id);
+    await order(u, sameKitchen.id);
+    expect((await usual(u)).items[0].dish_id).toBe(sameKitchen.id);
+    const latest = await order(u, otherKitchen.id);
+    await u.call("post", `/api/orders/${latest}/cancel`).expect(200);
+    expect((await usual(u)).items[0].dish_id).toBe(sameKitchen.id);
+  });
+
+  it("reports a dish that no longer suits the user, and the cart refuses it", async () => {
+    const nutty = pick((d, r) => inPune(r) && d.veg_type === "veg" && d.allergens.length > 0);
+    const u = await user({ defaultBudget: 5000 });
+    await order(u, nutty.id);
+    await u.call("put", "/api/profile", { diet: "veg", city: "Pune", allergens: [nutty.allergens[0]], defaultBudget: 5000 }).expect(200);
+    expect((await usual(u)).problems[0].code).toBe("ALLERGEN_CONFLICT");
+    expect(codeOf(await u.add(nutty.id))).toEqual([409, "ALLERGEN_CONFLICT"]);
+  });
+
+  it("belongs to one user only, and needs a login", async () => {
+    await order(await user({ defaultBudget: 5000 }), cheap.id);
+    expect(await usual(await user())).toBeNull();
+    await request(app).get("/api/usual").expect(401);
+  });
+});

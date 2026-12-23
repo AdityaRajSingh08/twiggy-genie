@@ -2,6 +2,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { convertToModelMessages, isStepCount, streamText, type LanguageModel, type ToolSet, type UIMessage } from "ai";
 import type { Db } from "../db/pool.js";
 import { viewCart } from "../orders/cart.js";
+import { usualOrder } from "../orders/usual.js";
 import { requireProfile } from "../profile/profile.js";
 import { couldBeYes, shownConfirmationId } from "./consent.js";
 import { limitIn, statedLimit } from "./limit.js";
@@ -60,20 +61,37 @@ function applyLimit(tools: ToolSet, limit: number | null): ToolSet {
   };
 }
 
+/** Runs tool calls one after another, as asked. A model may ask to add a dish and preview at once. */
+function inOrder(tools: ToolSet): ToolSet {
+  let last: Promise<unknown> = Promise.resolve();
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, tool]) => {
+      const { execute } = tool;
+      if (!execute) return [name, tool];
+      const queued = (input: any, options: any) => {
+        const result = last.then(() => execute(input, options));
+        last = result.catch(() => {});
+        return result;
+      };
+      return [name, { ...tool, execute: queued } as ToolSet[string]];
+    }),
+  );
+}
+
 /** Runs one turn of the conversation and returns the model's stream. */
 export async function runGenie(turn: Turn) {
   const { db, userId, history, message } = turn;
   const profile = await requireProfile(db, userId);
-  const cart = await viewCart(db, userId, profile);
+  const [cart, usual] = await Promise.all([viewCart(db, userId, profile), usualOrder(db, userId, profile)]);
   const mcp = await createMCPClient({
     transport: { type: "http", url: turn.mcpUrl, headers: { Authorization: `Bearer ${turn.token}` }, redirect: "error" },
   });
   try {
     const limit = statedLimit([...history, message]);
-    const tools = gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text);
+    const tools = inOrder(gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text));
     return streamText({
       model: turn.model,
-      instructions: genieInstructions(profile, cart, new Date(), limit),
+      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit }),
       messages: await convertToModelMessages([...history.slice(-MAX_HISTORY), message]),
       tools,
       stopWhen: isStepCount(MAX_STEPS),
