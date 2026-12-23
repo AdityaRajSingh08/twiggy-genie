@@ -7,6 +7,16 @@ afterAll(() => db.end());
 
 const profileOf = (token: string) => request(app).get("/api/profile").set("Authorization", bearer(token));
 
+describe("health checks", () => {
+  it("/live answers without touching the database, and /health does not", async () => {
+    const noDatabase = { query: () => Promise.reject(new Error("database is down")) } as unknown as typeof db;
+    const broken = createApp(noDatabase, limits);
+    await request(broken).get("/live").expect(200, { status: "ok" });
+    await request(broken).get("/health").expect(500);
+    await request(app).get("/health").expect(200, { status: "ok" });
+  });
+});
+
 describe("sign up", () => {
   it("creates an account with a profile and a working session", async () => {
     const { token } = await newUser({

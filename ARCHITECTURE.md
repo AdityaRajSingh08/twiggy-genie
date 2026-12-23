@@ -171,6 +171,8 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 | Order status is worked out from the clock | No background job, and a restart loses nothing | Real kitchens would need stored status events |
 | Tracking checks the database every 2 seconds and pushes changes | Simple, and works with any Postgres | One query per open order every 2 seconds |
 | Search reads a city's dishes and filters them in TypeScript | The same safety function runs everywhere | Fine for 3,000 dishes. A large catalogue would need filtering in SQL first |
+| Render and Neon, both free | No card needed, and the setup is one file in the repository | The server sleeps without a regular check, and has little memory and CPU |
+| Two health checks | `/live` is called all day and never touches the database, so Neon can sleep and stay within its free hours. `/health` also checks the database | The host does not notice a database failure by itself |
 | Plain SQL, no ORM | Every query is easy to read and explain | More typing |
 | Provider chosen by a setting | Can move between Gemini and Groq without code changes | Instructions must suit more than one model |
 | Genie's code reads the user's price limit | In an early eval, "a dessert under 150" found nothing, and the model searched again without the limit and ordered a ₹272 idli. Now code adds the limit to every search and preview until an order is placed or the user names a new one | Going above the limit needs a new amount, such as "up to 300". A plain yes is not enough |

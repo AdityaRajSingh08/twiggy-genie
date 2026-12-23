@@ -5,6 +5,9 @@ import { migrate } from "./db/migrate.js";
 import { createPool } from "./db/pool.js";
 import { createModel } from "./genie/model.js";
 
+/** Time for replies in progress to finish. Render stops the process after 30 seconds. */
+const SHUTDOWN_MS = 20_000;
+
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
 await migrate(db);
@@ -20,5 +23,9 @@ const server = createApp(db, config, model).listen(config.PORT, (error) => {
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => server.close(() => void db.end()));
+  process.once(signal, () => {
+    server.close(() => void db.end());
+    // Live tracking stays open for as long as the page does, so it is cut off after a while.
+    setTimeout(() => server.closeAllConnections(), SHUTDOWN_MS).unref();
+  });
 }

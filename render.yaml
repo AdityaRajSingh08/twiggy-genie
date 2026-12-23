@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# The live site: one free Node server on Render, with its database on Neon.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: free
+    region: singapore # Closest to India. Create the Neon database in Singapore too.
+    branch: main
+    autoDeployTrigger: checksPass # Only goes live if the GitHub checks pass.
+    # Render sets NODE_ENV=production, which would skip the build tools without --include=dev.
+    buildCommand: >-
+      cd web && npm ci --include=dev && npm run build &&
+      cd ../server && npm ci --include=dev && npm run build && npm prune --omit=dev
+    startCommand: cd server && npm start
+    healthCheckPath: /live
+    envVars:
+      - key: TRUST_PROXY
+        value: 1
+      # Secrets: Render asks for these. They are never stored in this repository.
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

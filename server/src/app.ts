@@ -53,6 +53,10 @@ export function createApp(db: Db, config: AppConfig, model: LanguageModel | null
   const authLimit = perMinute(config.AUTH_RATE_LIMIT);
   const session = requireToken(db, ["session"]);
 
+  // For the host's constant checks. It leaves the database alone, so a free one can go to sleep.
+  app.get("/live", (_req, res) => {
+    res.json({ status: "ok" });
+  });
   app.get("/health", async (_req, res) => {
     await db.query("SELECT 1");
     res.json({ status: "ok" });

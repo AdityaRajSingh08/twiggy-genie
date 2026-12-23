@@ -24,6 +24,19 @@ To chat with Genie, put a free `GEMINI_API_KEY` from Google AI Studio in `server
 
 If npm reports "Cannot find native binding" after adding a package, delete `node_modules` and run `npm ci`. This is a [known npm bug](https://github.com/npm/cli/issues/4828).
 
+## Put it online
+
+The site runs as one free [Render](https://render.com) server with a free [Neon](https://neon.tech) Postgres database.
+
+1. In Neon, create a project in Singapore and copy its connection string.
+2. In Render, choose New > Blueprint and pick this repository. [render.yaml](render.yaml) fills in the settings. Render asks for `DATABASE_URL` and `GEMINI_API_KEY`.
+3. Tables and the dataset are loaded when the server starts.
+4. Check it from outside: `npm run smoke -- https://your-site.onrender.com` in `server`. It places and cancels one test order, without using an AI model.
+
+A free Render server sleeps after 15 minutes without visitors and takes about a minute to wake. To prevent that, have an uptime monitor open `/live` every 10 minutes. Do not use `/health` for this: it wakes the database, and Neon's free plan does not cover a database that never sleeps.
+
+GitHub runs the type check, all tests and both builds on every push. Render waits for them before going live.
+
 ## How Genie works
 
 Genie is an ordinary MCP client. It has no private access: it uses the same `/mcp` endpoint, tools and rules as Claude or Cursor.
@@ -98,6 +111,7 @@ A refused call returns `isError` with a stable code, such as `ALLERGEN_CONFLICT`
 | `POST /api/mcp-token` | session | Create your 30-day MCP token; replaces the old one |
 | `POST /api/eval/token` | | Test user and token for automated tests |
 | `GET /health` | | Server and database check |
+| `GET /live` | | Server check that leaves the database alone |
 
 The website's login cookie works as the session token for `/api`. Scripts cannot read it, and `/mcp` never accepts it.
 
@@ -157,6 +171,7 @@ How to read this:
 | G1 Streaming and tool trace | Built; checked in a browser with the scripted model |
 | G3 Live tracking in chat | Built and tested |
 | M6 Evals | Built, tested, and run on all 40 sample orders; results above |
+| Deployment | Setup files ready, and the production build checked locally. Not online yet |
 | G2 memory, bonus | Not started |
 
 The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

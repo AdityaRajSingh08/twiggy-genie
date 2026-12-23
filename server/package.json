@@ -13,6 +13,7 @@
     "migrate": "tsx --env-file=.env src/db/migrate.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "smoke": "tsx dev/smoke.ts",
     "eval": "tsx --env-file=.env evals/run.ts"
   },
   "dependencies": {
