@@ -9,7 +9,9 @@ import { Genie, type Mood } from "./Genie";
 import { findMe } from "./places";
 import { picksIn } from "./picks";
 import { resultOf, ToolTraces } from "./ToolTrace";
-import { canListen, listen, problemOf, speak, stopSpeaking, type Listening } from "./voice";
+import { canListen, chime, listen, problemOf, speak, stopSpeaking, type Listening, type Recording } from "./voice";
+import { canWake, waitForWakeWord } from "./wake";
+import { afterWakeWord } from "./wake-word";
 
 /** Greetings and ideas for the time of day, so the first screen already fits the moment. */
 const MOMENTS: { until: number; hello: string; ideas: string[] }[] = [
@@ -81,6 +83,9 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   const [cuisines, setCuisines] = useState<string[]>([]);
   const [voice, setVoice] = useState<"off" | "listening" | "understanding" | "preparing" | "speaking">("off");
   const [voiceProblem, setVoiceProblem] = useState("");
+  const [wakes, setWakes] = useSaved("voice-wake-word", false);
+  const [needsClick, setNeedsClick] = useState(false);
+  const inFront = useInFront();
   const listening = useRef<Listening | null>(null);
   const spokenTurn = useRef(false);
   useEffect(() => () => {
@@ -105,16 +110,35 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     });
   }, [busy, status, messages]);
 
+  const waiting = wakes && canWake() && inFront && voice === "off" && !busy;
+  useEffect(() => {
+    if (!waiting) return;
+    return waitForWakeWord({
+      onWake: (recording) => {
+        chime();
+        void startListening(true, recording);
+      },
+      onNeedsClick: setNeedsClick,
+      onProblem: (message) => {
+        setWakes(false);
+        setVoiceProblem(message);
+      },
+    });
+  }, [waiting]);
+
   /** If Genie opened the microphone by itself, silence just closes it. */
-  async function startListening(byItself = false) {
+  async function startListening(byItself = false, called?: Recording) {
     if (listening.current) return;
     setVoiceProblem("");
     setVoice("listening");
-    const current = listen(() => setVoice("understanding"));
+    const current = listen(() => setVoice("understanding"), called);
     listening.current = current;
     try {
-      const text = await current.text;
+      const heard = await current.text;
+      const text = called ? afterWakeWord(heard) ?? heard : heard;
       listening.current = null;
+      // Only "Hello Genie" so far: the user is waiting for him, so listen for the request.
+      if (called && !text && !stoppedByUser.current) return void startListening(true);
       setVoice("off");
       if (text) send(text, true);
       else if (!byItself && !stoppedByUser.current) setVoiceProblem("I didn't hear anything. Tap me and try again.");
@@ -190,6 +214,8 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     : voice === "speaking" ? "Tap me to jump in"
     : status === "submitted" ? "Hmm, let me see…"
     : status === "streaming" ? "On it…"
+    : waiting && needsClick ? "Click anywhere once, then just say \"Hello Genie\""
+    : waiting ? "Say \"Hello Genie\", or tap me"
     : canListen() ? "Tap me and talk" : "";
   const moment = momentNow();
   const genie = (
@@ -255,8 +281,10 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
         <div className="options">
           {canListen() && <Switch label="Speak replies" on={aloud} onChange={(on) => { if (!on) stopSpeaking(); setAloud(on); }} />}
           {canListen() && <Switch label="Keep the conversation going" on={handsFree} onChange={setHandsFree} />}
+          {canListen() && canWake() && <Switch label="Wake on &quot;Hello Genie&quot;" on={wakes} onChange={(on) => { setVoiceProblem(""); setWakes(on); }} />}
           {!empty && <button type="button" className="link" disabled={busy} onClick={startAgain}>New chat</button>}
         </div>
+        {wakes && <small className="wake-note">While this is on and this tab is open in front, your browser's speech service (Google's, in Chrome) hears the microphone to spot "Hello Genie".</small>}
       </div>
     </main>
   );
@@ -264,6 +292,17 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
 
 function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return <label className="switch"><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
+}
+
+/** Whether this tab is the one on screen. Genie never listens from a hidden tab. */
+function useInFront() {
+  const [inFront, setInFront] = useState(!document.hidden);
+  useEffect(() => {
+    const update = () => setInFront(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return inFront;
 }
 
 /** An on or off choice remembered in this browser. */

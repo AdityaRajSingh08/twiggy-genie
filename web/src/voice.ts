@@ -18,6 +18,42 @@ function audio(): AudioContext {
   return context;
 }
 
+/** Resolves once the browser allows sound: at once after a click on the page, otherwise at the next one. */
+export function soundIsOn(): Promise<void> {
+  const sound = audio();
+  if (sound.state === "running") return Promise.resolve();
+  return new Promise((resolve) => {
+    const wake = () => void sound.resume();
+    const check = () => {
+      if (sound.state !== "running") return;
+      sound.removeEventListener("statechange", check);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+      resolve();
+    };
+    sound.addEventListener("statechange", check);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    check();
+  });
+}
+
+/** Two soft notes that say "I heard you", for someone who is not looking at the screen. */
+export function chime() {
+  const sound = audio();
+  [660, 990].forEach((pitch, i) => {
+    const at = sound.currentTime + i * 0.09;
+    const note = sound.createOscillator();
+    const volume = sound.createGain();
+    note.frequency.value = pitch;
+    volume.gain.setValueAtTime(0.06, at);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+    note.connect(volume).connect(sound.destination);
+    note.start(at);
+    note.stop(at + 0.13);
+  });
+}
+
 const showLevel = (level: number) => document.documentElement.style.setProperty("--level", level.toFixed(2));
 
 /** Reports the loudness of a sound about 60 times a second, until the returned function is called. */
@@ -50,7 +86,27 @@ export interface Listening {
   cancel: () => void;
 }
 
-export function listen(onRecorded: () => void): Listening {
+export interface Recording { stream: MediaStream; recorder: MediaRecorder; pieces: Blob[] }
+
+export async function openMicrophone(): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (error) {
+    const blocked = error instanceof DOMException && error.name === "NotAllowedError";
+    throw new VoiceProblem(blocked ? "The microphone is blocked. Allow it in the browser's address bar, or type instead." : "I can't find a microphone. You can type instead.");
+  }
+}
+
+export function record(stream: MediaStream): Recording {
+  const recorder = new MediaRecorder(stream);
+  const pieces: Blob[] = [];
+  recorder.ondataavailable = (event) => pieces.push(event.data);
+  recorder.start();
+  return { stream, recorder, pieces };
+}
+
+/** With `started`, continues a recording that already holds "Hello Genie" and maybe the request. */
+export function listen(onRecorded: () => void, started?: Recording): Listening {
   stopSpeaking(); // Otherwise the microphone hears Genie.
   let finish = () => {};
   let cancelled = false;
@@ -62,28 +118,18 @@ export function listen(onRecorded: () => void): Listening {
   const sound = audio();
 
   async function run(): Promise<string> {
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (error) {
-      const blocked = error instanceof DOMException && error.name === "NotAllowedError";
-      throw new VoiceProblem(blocked ? "The microphone is blocked. Allow it in the browser's address bar, or type instead." : "I can't find a microphone. You can type instead.");
-    }
-    const recorder = new MediaRecorder(stream);
-    const pieces: Blob[] = [];
+    const { stream, recorder, pieces } = started ?? record(await openMicrophone());
     let heardSomeone = true;
     const stopped = new Promise<void>((resolve) => {
-      recorder.ondataavailable = (event) => pieces.push(event.data);
       recorder.onstop = () => resolve();
     });
     finish = () => recorder.state !== "inactive" && recorder.stop();
     if (ended || cancelled) heardSomeone = false;
     const detect = pauseDetector(performance.now());
-    recorder.start();
     const unwatch = watchLevel(sound.createMediaStreamSource(stream), (loudness) => {
       const state = detect(loudness, performance.now());
       if (state === "listening") return;
-      if (state === "nothing said") heardSomeone = false;
+      if (state === "nothing said" && !started) heardSomeone = false; // After the wake word, the request may be in there already.
       finish();
     });
     if (!heardSomeone) finish();
