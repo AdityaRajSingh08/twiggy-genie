@@ -8,7 +8,7 @@ import { couldBeYes } from "../src/genie/consent.js";
 import { replyLanguage } from "../src/genie/language.js";
 import { limitIn } from "../src/genie/limit.js";
 import { withBackups } from "../src/genie/model.js";
-import { soundIn } from "../src/genie/voice.js";
+import { readsOut, soundIn } from "../src/genie/voice.js";
 import type { Speaker } from "../src/genie/voice.js";
 import { app as offlineApp, bearer, db, limits, newUser } from "./helpers.js";
 import { scripted, type Step } from "./scripted-model.js";
@@ -405,7 +405,7 @@ describe("listening and speaking", () => {
     fetch(`${c.url}/api/speak`, { method: "POST", headers: c.headers, body: JSON.stringify({ text }) });
 
   it("returns the words, or an empty text if nobody spoke", async () => {
-    const c = await start([{ say: " mujhe mutton biryani khani hai\n" }, { say: "NOTHING." }]);
+    const c = await start([{ say: " mujhe mutton biryani khani hai\n" }, { say: "NO_SPEECH 00:00" }]);
     expect(await (await listen(c, wav)).json()).toEqual({ text: "mujhe mutton biryani khani hai" });
     expect(await (await listen(c, wav)).json()).toEqual({ text: "" });
     expect(await c.history()).toEqual([]); // Hearing alone sends nothing to Genie.
@@ -443,6 +443,15 @@ describe("listening and speaking", () => {
     expect([...(await reader.read()).value!]).toEqual([2, 0]);
     expect((await speak(c, "busy")).status).toBe(204);
     expect((await speak(await start([]), "hi")).status).toBe(204);
+  });
+
+  it.each([
+    ["<line>I can't get", true],
+    ["i can’t get", true],
+    ["<line>", null],
+    ["That sounds absolutely delicious", false],
+  ])("plays a live voice only if it reads the reply out: %s", (spoken, verdict) => {
+    expect(readsOut("I can't get you egg fried rice, it has egg.", spoken)).toBe(verdict);
   });
 
   it("reads the sound out of Google's events, also when they arrive in pieces", async () => {
