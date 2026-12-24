@@ -5,6 +5,7 @@ import { CartTicket } from "./CartTicket";
 import { Chat } from "./Chat";
 import { OrdersPage } from "./OrdersPage";
 import { ProfilePage } from "./ProfilePage";
+import { Welcome } from "./Welcome";
 
 const PAGES = ["Chat", "Orders", "Profile"] as const;
 
@@ -12,6 +13,9 @@ export function App() {
   const [profile, setProfile] = useState<Profile | null>();
   const [cart, setCart] = useState<Cart | null>(null);
   const [page, setPage] = useState<(typeof PAGES)[number]>("Chat");
+  /** New visitors start on the welcome page. Logged-in users see it by clicking the logo. */
+  const [door, setDoor] = useState<"welcome" | "login" | "signup">("welcome");
+  const [showWelcome, setShowWelcome] = useState(false);
   /** Something to ask Genie as soon as the chat opens. */
   const [question, setQuestion] = useState("");
   const [error, setError] = useState("");
@@ -40,12 +44,18 @@ export function App() {
     );
   }
   if (profile === undefined) return <main className="notice">Loading…</main>;
-  if (profile === null) return <Auth onDone={load} />;
+  if (profile === null) {
+    return door === "welcome"
+      ? <Welcome onLogIn={() => setDoor("login")} onStart={() => setDoor("signup")} />
+      : <Auth startWith={door} onBack={() => setDoor("welcome")} onDone={load} />;
+  }
+  if (showWelcome) return <Welcome onLogIn={null} onStart={() => setShowWelcome(false)} />;
 
   const logOut = async () => {
     try {
       await api("/auth/logout", "POST");
       setPage("Chat");
+      setDoor("welcome");
       setCart(null);
       setProfile(null);
     } catch (e) {
@@ -56,9 +66,9 @@ export function App() {
   return (
     <div className="app">
       <header className="bar">
-        <span className="brand">
+        <button className="brand" title="About Twiggy Genie" onClick={() => setShowWelcome(true)}>
           <img src="/icon.svg" alt="" width="34" height="34" /> Twiggy Genie
-        </span>
+        </button>
         <nav>
           {PAGES.map((name) => (
             <button key={name} className="quiet" aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)}>{name}</button>

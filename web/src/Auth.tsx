@@ -3,8 +3,14 @@ import { api, messageOf } from "./api";
 import { Genie } from "./Genie";
 import { AllergyField, BudgetField, DietField, emptyProfile, PlaceFields } from "./ProfileFields";
 
-export function Auth({ onDone }: { onDone: () => Promise<void> }) {
-  const [signingUp, setSigningUp] = useState(false);
+interface Props {
+  startWith: "login" | "signup";
+  onBack: () => void;
+  onDone: () => Promise<void>;
+}
+
+export function Auth({ startWith, onBack, onDone }: Props) {
+  const [signingUp, setSigningUp] = useState(startWith === "signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [profile, setProfile] = useState(emptyProfile);
@@ -32,6 +38,7 @@ export function Auth({ onDone }: { onDone: () => Promise<void> }) {
   return (
     <main className="auth">
       <section className="pitch">
+        <button type="button" className="link back" onClick={onBack}>← What is Genie?</button>
         <Genie mood="speaking" />
         <h1>Bhook lagi? Bas bol do.</h1>
         <div className="demo">
