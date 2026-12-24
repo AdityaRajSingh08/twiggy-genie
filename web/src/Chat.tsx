@@ -9,7 +9,7 @@ import { Genie, type Mood } from "./Genie";
 import { findMe } from "./places";
 import { picksIn } from "./picks";
 import { resultOf, ToolTraces } from "./ToolTrace";
-import { canListen, chime, listen, problemOf, speak, stopSpeaking, type Listening, type Recording } from "./voice";
+import { canListen, chime, greet, GREETING, listen, problemOf, speak, stopSpeaking, type Listening, type Recording } from "./voice";
 import { canWake, waitForWakeWord } from "./wake";
 import { afterWakeWord } from "./wake-word";
 
@@ -53,7 +53,7 @@ export function Chat(props: Props) {
 }
 
 function Conversation({ history, profile, onProfile, question, onAsked, onCartChange }: Props & { history: UIMessage[] }) {
-  const { messages, sendMessage, setMessages, status, error, clearError } = useChat({ messages: history, transport });
+  const { messages, sendMessage, regenerate, setMessages, status, error, clearError } = useChat({ messages: history, transport });
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
   const [usual, setUsual] = useState<Usual | null>(null);
@@ -81,13 +81,16 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   const [aloud, setAloud] = useSaved("voice-replies", true);
   const [handsFree, setHandsFree] = useSaved("voice-keep-listening", true);
   const [cuisines, setCuisines] = useState<string[]>([]);
-  const [voice, setVoice] = useState<"off" | "listening" | "understanding" | "preparing" | "speaking">("off");
+  const [voice, setVoice] = useState<"off" | "greeting" | "listening" | "understanding" | "preparing" | "speaking">("off");
   const [voiceProblem, setVoiceProblem] = useState("");
   const [wakes, setWakes] = useSaved("voice-wake-word", false);
   const [needsClick, setNeedsClick] = useState(false);
+  const [overheard, setOverheard] = useState("");
   const inFront = useInFront();
   const listening = useRef<Listening | null>(null);
   const spokenTurn = useRef(false);
+  /** Kept for "Try again": the server never lets a spoken message place an order. */
+  const lastWasSpoken = useRef(true);
   useEffect(() => () => {
     listening.current?.cancel();
     stopSpeaking();
@@ -114,10 +117,13 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   useEffect(() => {
     if (!waiting) return;
     return waitForWakeWord({
-      onWake: (recording) => {
+      onCalled: () => {
+        setOverheard("");
         chime();
-        void startListening(true, recording);
       },
+      onRequest: (recording) => void startListening(true, recording),
+      onNameOnly: () => void answerCall(),
+      onHeard: setOverheard,
       onNeedsClick: setNeedsClick,
       onProblem: (message) => {
         setWakes(false);
@@ -125,6 +131,16 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
       },
     });
   }, [waiting]);
+
+  /** Someone said only his name, so he answers and then listens. */
+  async function answerCall() {
+    setVoiceProblem("");
+    if (aloud) {
+      setVoice("greeting");
+      if (!(await greet())) return setVoice((now) => (now === "greeting" ? "off" : now));
+    }
+    void startListening(true);
+  }
 
   /** If Genie opened the microphone by itself, silence just closes it. */
   async function startListening(byItself = false, called?: Recording) {
@@ -138,7 +154,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
       const text = called ? afterWakeWord(heard) ?? heard : heard;
       listening.current = null;
       // Only "Hello Genie" so far: the user is waiting for him, so listen for the request.
-      if (called && !text && !stoppedByUser.current) return void startListening(true);
+      if (called && !text && !stoppedByUser.current) return void answerCall();
       setVoice("off");
       if (text) send(text, true);
       else if (!byItself && !stoppedByUser.current) setVoiceProblem("I didn't hear anything. Tap me and try again.");
@@ -153,7 +169,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
 
   function tapGenie() {
     if (voice === "listening") listening.current?.finish();
-    else if (voice === "speaking" || voice === "preparing") {
+    else if (voice === "speaking" || voice === "preparing" || voice === "greeting") {
       stopSpeaking();
       void startListening();
     } else if (voice === "off" && !busy) void startListening();
@@ -171,8 +187,14 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     stoppedByUser.current = false;
     setVoiceProblem("");
     setDraft("");
-    spokenTurn.current = spoken;
+    spokenTurn.current = lastWasSpoken.current = spoken;
     void sendMessage({ text: text.slice(0, 2000) }, { body: { spoken } });
+  }
+
+  function tryAgain() {
+    clearError();
+    spokenTurn.current = lastWasSpoken.current;
+    void regenerate({ body: { spoken: lastWasSpoken.current } });
   }
 
   useEffect(() => {
@@ -206,15 +228,17 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   }
 
   const problem = voiceProblem || resetError || (error && messageOf(error));
-  const mood: Mood = voice === "listening" ? "listening" : voice === "speaking" ? "speaking" : busy || voice === "understanding" || voice === "preparing" ? "thinking" : "idle";
+  const mood: Mood = voice === "listening" ? "listening" : voice === "speaking" || voice === "greeting" ? "speaking" : busy || voice === "understanding" || voice === "preparing" ? "thinking" : "idle";
   const saying =
     voice === "listening" ? "I'm listening. Take your time, I'll wait till you finish."
+    : voice === "greeting" ? GREETING
     : voice === "understanding" ? "Got it, one second…"
     : voice === "preparing" ? "Clearing my throat…"
     : voice === "speaking" ? "Tap me to jump in"
     : status === "submitted" ? "Hmm, let me see…"
     : status === "streaming" ? "On it…"
     : waiting && needsClick ? "Click anywhere once, then just say \"Hello Genie\""
+    : waiting && overheard ? `I heard "${overheard.slice(-40)}". Say "Hello Genie" to call me.`
     : waiting ? "Say \"Hello Genie\", or tap me"
     : canListen() ? "Tap me and talk" : "";
   const moment = momentNow();
@@ -261,6 +285,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
           <Message key={message.id} message={message} latest={i === messages.length - 1} busy={busy} onReply={send} />
         ))}
         {problem && <p role="alert" className="error">{problem}</p>}
+        {error && !busy && <button className="quiet again" onClick={tryAgain}>Try again</button>}
         <div ref={end} />
       </div>
       <div className="dock">
@@ -274,7 +299,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
-          {voice === "listening" || voice === "speaking" || voice === "preparing"
+          {voice === "listening" || voice === "greeting" || voice === "speaking" || voice === "preparing"
             ? <button type="button" onClick={stopVoice}>Stop</button>
             : <button disabled={busy || !draft.trim()}>Send</button>}
         </form>

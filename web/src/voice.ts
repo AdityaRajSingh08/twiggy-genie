@@ -198,6 +198,26 @@ export async function speak(reply: string, onStart: () => void): Promise<boolean
   return clip ? playClip(clip) : browserVoice(reply);
 }
 
+export const GREETING = "Haan, bolo! Kya khaoge?";
+let greetingClip: Promise<AudioBuffer> | undefined;
+
+/** Answers someone who only called his name. The clip is part of the site, so it plays at once. */
+export async function greet(): Promise<boolean> {
+  stopSpeaking();
+  let stopped = false;
+  stopCurrent = () => { stopped = true; };
+  greetingClip ??= fetch("/haan-bolo.wav").then((res) => {
+    if (!res.ok) throw new Error(`Greeting: ${res.status}`);
+    return res.arrayBuffer();
+  }).then((bytes) => audio().decodeAudioData(bytes));
+  const clip = await greetingClip.catch(() => {
+    greetingClip = undefined;
+    return null;
+  });
+  if (stopped) return false;
+  return clip ? playClip(clip) : browserVoice(GREETING);
+}
+
 function playClip(clip: AudioBuffer): Promise<boolean> {
   return new Promise((resolve) => {
     const source = audio().createBufferSource();

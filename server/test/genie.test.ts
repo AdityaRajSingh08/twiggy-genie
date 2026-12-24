@@ -336,6 +336,22 @@ describe("the language Genie answers in", () => {
     expect(said("ok")).toBe("English");
   });
 
+  it.each([
+    ["Can you speak in Hindi?", "Hinglish"],
+    ["talk to me in hindi", "Hinglish"],
+    ["Hindi mein bolo", "Hinglish"],
+    ["हिंदी में बात करो", "Hindi"],
+    ["punjabi mein bolo", "Punjabi"],
+    ["don't speak in Hindi, speak English", "English"],
+  ])("does what the user asks: %s", (text, language) => {
+    expect(said("something spicy", text)).toContain(language);
+    expect(said(text, "show me desserts under 200")).toContain(language); // Stays until they ask for another one.
+  });
+  it("does not take a cuisine for a language", () => {
+    expect(said("something Punjabi for dinner")).toBe("English");
+    expect(said("can you speak in Hindi?", "ok now speak in English")).toBe("English");
+  });
+
   it("is given to the model", async () => {
     const c = await start([{ say: "Your cart is empty. What would you like?" }]);
     await c.say("make it two");

@@ -35,6 +35,8 @@ export type Speaker = (text: string) => Promise<Buffer | null>;
 
 const VOICE = "Puck";
 const STYLE = "Say this the way a warm, playful young Indian friend talks: relaxed, smiling, natural pace, never like an announcement";
+/** These models read the style aloud as if it were part of the reply, so they get only the reply. */
+const READS_STYLE_ALOUD = /^gemini-3\.8-/;
 const SPEAK_WITHIN_MS = 9_000;
 const MINUTE = 60_000;
 
@@ -58,7 +60,7 @@ export function createSpeaker(config: Pick<Config, "GEMINI_API_KEY" | "VOICE_MOD
           headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
           signal: deadline,
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `${STYLE}: ${text}` }] }],
+            contents: [{ parts: [{ text: READS_STYLE_ALOUD.test(model) ? text : `${STYLE}: ${text}` }] }],
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } },

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { afterWakeWord } from "../src/wake-word.ts";
 
 test("wakes for a greeting and the name, also when the name is misheard", () => {
-  for (const heard of ["Hello Genie", "hello, genie!", "hey jeannie", "Hi Jini", "ok ginny", "oye genie", "हेलो जिनी", "हैलो जीनी।"]) {
+  for (const heard of ["Hello Genie", "hello, genie!", "hey jeannie", "Hi Jini", "ok ginny", "oye genie", "hello johnny", "hello guinea", "hello Janie", "halogen", "hello jeans", "हेलो जिनी", "हैलो जीनी।"]) {
     assert.equal(afterWakeWord(heard), "", heard);
   }
 });
