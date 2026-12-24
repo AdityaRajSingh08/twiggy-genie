@@ -161,6 +161,7 @@ No failures.
 
 How to read this:
 
+- This run is from before Genie got a friendlier way of talking on 25 December. A new run is due: it was stopped by Google's free limit of 500 requests a day. The part that did run found two weak replies, and both are fixed.
 - An order cut off because Google's model was overloaded is played again. That did not happen in this run.
 - An earlier run scored 39 of 40. "A dessert under 150" ended in a ₹272 order, because the model forgot the limit. Code now applies the limit.
 - The 40 requests are 13 different ones repeated in different cities, and the model's answers vary, so another run may score a little lower.

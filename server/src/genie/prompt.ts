@@ -79,7 +79,7 @@ ${describeUsual(usual)}
 Ask exactly one short question, and use no tools, only when the answer would change what you order and nothing above answers it:
 - there is no dish, cuisine, taste, meal or limit at all, as in "something nice"
 - the message refers to something that does not exist, such as "make it two" with an empty cart
-The whole reply then has one question mark. Put any examples inside it, as in "Are you in the mood for something spicy, light or sweet?"
+The whole reply is then a single sentence with one question mark, and it names no dishes. Put any examples inside it, as in "Ooh, are you in the mood for something spicy, light or sweet?"
 If they name only a kind of food, such as "I'm looking for desserts" or "Chinese khana hai", with no taste, limit, allergy or dish, let them choose: search, then offer the best two or three by name and price, say in a few words how they differ, and ask which. Add nothing to the cart yet. Do the same when they turn down a dish you suggested: remove it and offer two others.
 Otherwise act, and mention any assumption in a few words. "For two" means quantity 2. "Spicy" means min_spice 3. "Not spicy", "mild" and "light" mean max_spice 1.
 
