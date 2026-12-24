@@ -134,12 +134,14 @@ export async function searchRestaurants(db: Queryable, profile: ProfileInput, in
     "SELECT DISTINCT cuisine FROM restaurants WHERE city = $1 AND is_open ORDER BY cuisine",
     [city],
   );
+  const { alternatives, note } = matches.length ? { alternatives: [], note: null } : await findAlternatives(db, profile, input);
   return {
     city,
     total_restaurants: matches.length,
     restaurants: matches.slice(0, input.limit),
     hidden_dishes,
-    alternatives: matches.length ? [] : await findAlternatives(db, profile, input),
+    alternatives,
+    note,
     cuisines_in_city: open.map((row) => row.cuisine),
   };
 }
@@ -160,21 +162,37 @@ async function findAlternatives(db: Queryable, profile: ProfileInput, input: z.o
   const menus = Map.groupBy(rows, (dish) => dish.restaurant_id);
   const { dish: asked, ...limits } = input;
   const eater = eaterNeeds(profile, input);
-  const found = restaurants.flatMap((row) =>
-    pickDishes(menus.get(row.id) ?? [], limits, eater, travelMinutes(row, point)).dishes.map((dish) => ({
+  const safeDishes = (filters: DishFilters) =>
+    restaurants.flatMap((row) =>
+      pickDishes(menus.get(row.id) ?? [], filters, eater, travelMinutes(row, point)).dishes.map((dish) => ({ dish, row })),
+    );
+  const found = safeDishes(limits).map(({ dish, row }) => ({
       ...dish,
       restaurant_id: row.id,
       restaurant_name: row.name,
       likeness: (asked?.split(/\s+/) ?? []).filter((word) => nameMatches(dish.name, word)).length + Number(row.cuisine === input.cuisine),
-    })),
-  );
+    }));
   found.sort((a, b) => b.likeness - a.likeness || b.rating - a.rating || a.price - b.price || a.id.localeCompare(b.id));
   // One size of each dish is enough: "Idli Sambar (Large)" and "Idli Sambar" are not two ideas.
   const kinds = Map.groupBy(found, (dish) => dish.name.replace(/ \(.*\)$/, ""));
-  return [...kinds.values()].slice(0, MAX_ALTERNATIVES).map(([best]) => {
+  const alternatives = [...kinds.values()].slice(0, MAX_ALTERNATIVES).map(([best]) => {
     const { likeness: _, ...dish } = best!;
     return dish;
   });
+  return { alternatives, note: explainEmpty() };
+
+  /** Says exactly what ruled everything out, so "nothing under ₹150" is not reported as "nothing is open". */
+  function explainEmpty(): string {
+    if (alternatives.length) {
+      const offers = alternatives.map((d) => `${d.name} from ${d.restaurant_name} for ₹${d.price}`);
+      return `Nothing matched the request. Available instead, and safe for this user: ${offers.join("; ")}.`;
+    }
+    const { max_price, ...others } = limits;
+    const cheapest = max_price === undefined ? Infinity : Math.min(...safeDishes(others).map(({ dish }) => dish.price));
+    return Number.isFinite(cheapest)
+      ? `Restaurants are open in ${city}, but no dish of any cuisine that suits this user costs ₹${max_price} or less. The cheapest one of any cuisine costs ₹${cheapest}.`
+      : `No dish in ${city} is safe for this user and meets all these limits at the moment.`;
+  }
 }
 
 /** One restaurant's safe dishes. Unsafe ones are counted, never listed. */

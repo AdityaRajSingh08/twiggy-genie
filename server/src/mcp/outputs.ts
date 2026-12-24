@@ -54,6 +54,7 @@ export const searchOutput = z.object({
   alternatives: z
     .array(dish.extend({ restaurant_id: z.string(), restaurant_name: z.string() }))
     .describe("Filled only when nothing matches: other safe dishes to suggest. They are not what was asked for, so say that"),
+  note: z.string().nullable().describe("Filled only when nothing matches: what ruled everything out"),
   cuisines_in_city: z.array(z.string()).describe("Cuisines with an open restaurant in this city"),
 });
 

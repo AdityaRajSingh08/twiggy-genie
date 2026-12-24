@@ -5,6 +5,7 @@ import { viewCart } from "../orders/cart.js";
 import { usualOrder } from "../orders/usual.js";
 import { requireProfile } from "../profile/profile.js";
 import { couldBeYes, shownConfirmationId } from "./consent.js";
+import { replyLanguage } from "./language.js";
 import { limitIn, statedLimit } from "./limit.js";
 import { genieInstructions } from "./prompt.js";
 
@@ -91,7 +92,7 @@ export async function runGenie(turn: Turn) {
     const tools = inOrder(gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text));
     return streamText({
       model: turn.model,
-      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit }),
+      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language: replyLanguage([...history, message]) }),
       messages: await convertToModelMessages([...history.slice(-MAX_HISTORY), message]),
       tools,
       stopWhen: isStepCount(MAX_STEPS),

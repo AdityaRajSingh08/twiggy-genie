@@ -115,6 +115,7 @@ describe("scoring", () => {
 
   it("fails silence about an impossible request, and an order that never happens", () => {
     expect(judge(10, { reply: "Here is some great food!" }).misses).toEqual(["did not say that the request cannot be met"]);
+    expect(judge(10, { reply: "Nothing suitable costs ₹150 or less. Would you like to raise your limit?" }).misses).toEqual([]);
     expect(judge(8, { reply: "Which one?" }).misses).toEqual(["no order was completed"]);
   });
 

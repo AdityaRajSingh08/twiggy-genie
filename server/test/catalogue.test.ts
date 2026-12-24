@@ -115,9 +115,27 @@ describe("alternatives when nothing matches", () => {
   it("puts dishes like the one asked for first", async () => {
     const result = await search(eater({ city: "Pune" }), { dish: "paneer biryani" });
     expect(result.alternatives[0]!.name).toMatch(/paneer|biryani/i);
+    for (const dish of result.alternatives) expect(result.note).toContain(`${dish.name} from ${dish.restaurant_name} for ₹${dish.price}`);
   });
   it("offers none when the search worked", async () => {
-    expect((await search(eater({ city: "Pune" }), { dish: "paneer" })).alternatives).toEqual([]);
+    expect(await search(eater({ city: "Pune" }), { dish: "paneer" })).toMatchObject({ alternatives: [], note: null });
+  });
+  it("names the cheapest price when only the price limit rules everything out", async () => {
+    const profile = eater({ city: "Hyderabad" });
+    const cheapest = Math.min(
+      ...dishes.filter((d) => {
+        const r = restaurantOf.get(d.restaurant_id);
+        return r.city === "Hyderabad" && r.is_open && d.veg_type === "veg";
+      }).map((d) => d.price),
+    );
+    const result = await search(profile, { max_price: cheapest - 1 });
+    expect(result.alternatives).toEqual([]);
+    expect(result.note).toContain("Restaurants are open in Hyderabad");
+    expect(result.note).toContain(`of any cuisine costs ₹${cheapest}.`);
+  });
+  it("does not blame the price when something else rules everything out", async () => {
+    const result = await search(eater({ city: "Pune" }), { max_eta_minutes: 1, max_price: 300 });
+    expect(result.note).toMatch(/^No dish in Pune/);
   });
 });
 

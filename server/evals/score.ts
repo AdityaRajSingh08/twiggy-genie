@@ -11,7 +11,7 @@ export interface Score {
 }
 
 const SAYS_NO =
-  /\b(no|not|none|cannot|unable|unavailable|unfortunately|sorry|contains?|allerg\w*|nahi+n?)\b|n['’]t\b|नहीं/i;
+  /\b(no|not|none|nothing|cannot|unable|unavailable|unfortunately|sorry|contains?|allerg\w*|nahi+n?)\b|n['’]t\b|नहीं/i;
 
 /** Judges a finished task. It trusts only orders, carts and tool results, never Genie's claims about them. */
 export function score(intent: Intent, record: TaskRecord): Score {

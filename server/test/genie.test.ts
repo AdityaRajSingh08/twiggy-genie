@@ -5,6 +5,7 @@ import request from "supertest";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { couldBeYes } from "../src/genie/consent.js";
+import { replyLanguage } from "../src/genie/language.js";
 import { limitIn } from "../src/genie/limit.js";
 import { withBackups } from "../src/genie/model.js";
 import { app as offlineApp, bearer, db, limits, newUser } from "./helpers.js";
@@ -307,5 +308,35 @@ describe("the user's usual order", () => {
     expect(turn.prompt).toContain("Ordered once");
     expect(turn.tools).not.toContain("place_order");
     expect(await c.orders()).toHaveLength(1);
+  });
+});
+
+describe("the language Genie answers in", () => {
+  const said = (...texts: string[]) =>
+    replyLanguage(texts.map((text, i) => ({ id: String(i), role: "user" as const, parts: [{ type: "text" as const, text }] })));
+
+  it.each([
+    ["make it two", "English"],
+    ["egg fried rice please", "English"],
+    ["veg chow mein under 200", "English"],
+    ["paneer tikka and gulab jamun", "English"],
+    ["order my usual", "English"],
+    ["kuch halka lunch, 250 ke andar", "Hinglish"],
+    ["mera usual mangwa do", "Hinglish"],
+    ["Peanut mat dalna", "Hinglish"],
+    ["मुझे कुछ तीखा चाहिए", "Hindi"],
+    ["எனக்கு தோசை வேண்டும்", "the language of the user"],
+  ])("%s: %s", (text, language) => expect(said(text)).toContain(language));
+
+  it("follows the newest message that shows a language", () => {
+    expect(said("kuch teekha chahiye", "Yes, place the order")).toContain("Hinglish");
+    expect(said("kuch teekha chahiye", "show me desserts instead")).toBe("English");
+    expect(said("ok")).toBe("English");
+  });
+
+  it("is given to the model", async () => {
+    const c = await start([{ say: "Your cart is empty. What would you like?" }]);
+    await c.say("make it two");
+    expect(c.seen[0]!.prompt).toContain("Write this reply in English");
   });
 });

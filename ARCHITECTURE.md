@@ -181,6 +181,8 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 | Genie runs its tool calls one after another | A model may ask to add a dish and preview at once. Together, the preview could look at the cart before the dish was in it | Several searches at once are not run in parallel |
 | "Your usual" is counted from past orders | Nothing extra is stored, cancelled orders do not count, and prices and safety are always today's. Code picks the basket, not the model | It means the exact same dishes and quantities, so small variations count as different baskets |
 | Search returns real alternatives when nothing matches | In the first real eval run, Genie offered "Fish Curry", which nobody sells. Now it can offer up to 3 safe dishes that exist, and the evals fail any reply that names a dish the tools never returned | The alternatives keep the user's other limits, so sometimes there are none |
+| An empty search explains itself | Reading 40 passing chats showed some with a bare "no", and one that said nothing was open when only the price limit was the problem. The search result now says in one sentence what ruled everything out, and names dishes that can be offered. This also helps Claude or Cursor | A slightly longer search result |
+| Code picks the reply language | The model sometimes answered English messages in Hinglish. A word list now decides, and "ok" or a button press keeps the language of the chat | Hinglish with none of the listed words is answered in English |
 | The yes check uses a word list | Predictable and testable in English, Hindi and Hinglish | An unusual yes means the user is asked once more. |
 | Chat history stays on the server | A browser cannot fake an earlier preview | One conversation per user |
 
