@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, messageOf, type Cart, type Profile } from "./api";
 import { OrderCard } from "./OrderCard";
 import { RichText } from "./RichText";
+import { FoodArt } from "./FoodArt";
 import { Genie, type Mood } from "./Genie";
 import { picksIn } from "./picks";
 import { resultOf, ToolTraces } from "./ToolTrace";
@@ -31,6 +32,8 @@ const transport = new DefaultChatTransport({
 
 interface Props {
   profile: Profile;
+  question: string;
+  onAsked: () => void;
   onCartChange: () => void;
 }
 
@@ -45,7 +48,7 @@ export function Chat(props: Props) {
   return <Conversation {...props} history={history} />;
 }
 
-function Conversation({ history, profile, onCartChange }: Props & { history: UIMessage[] }) {
+function Conversation({ history, profile, question, onAsked, onCartChange }: Props & { history: UIMessage[] }) {
   const { messages, sendMessage, setMessages, status, error, clearError } = useChat({ messages: history, transport });
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
@@ -66,11 +69,14 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
   const empty = messages.length === 0;
   useEffect(() => {
     // Only a shortcut: if it cannot be loaded, the user can still type.
-    if (empty) api<Usual | null>("/usual").then(setUsual, () => setUsual(null));
+    if (!empty) return;
+    api<Usual | null>("/usual").then(setUsual, () => setUsual(null));
+    api<{ cuisines_in_city: string[] }>("/restaurants?limit=1").then((found) => setCuisines(found.cuisines_in_city), () => setCuisines([]));
   }, [empty]);
 
   const [aloud, setAloud] = useSaved("voice-replies", true);
   const [handsFree, setHandsFree] = useSaved("voice-keep-listening", true);
+  const [cuisines, setCuisines] = useState<string[]>([]);
   const [voice, setVoice] = useState<"off" | "listening" | "understanding" | "preparing" | "speaking">("off");
   const [voiceProblem, setVoiceProblem] = useState("");
   const listening = useRef<Listening | null>(null);
@@ -143,6 +149,12 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
     void sendMessage({ text: text.slice(0, 2000) }, { body: { spoken } });
   }
 
+  useEffect(() => {
+    if (!question) return;
+    onAsked();
+    send(question);
+  }, [question]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     send(draft);
@@ -188,6 +200,13 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
               )}
               {moment.ideas.map((text) => <button key={text} onClick={() => send(text)}>{text}</button>)}
             </div>
+            {cuisines.length > 0 && (
+              <div className="cuisines">
+                {cuisines.map((name) => (
+                  <button key={name} onClick={() => send(`I'm in the mood for ${/food|desserts/i.test(name) ? name.toLowerCase() : `${name} food`}`)}><FoodArt name={name} />{name}</button>
+                ))}
+              </div>
+            )}
             <p className="promise">
               {profile.city ? `Delivering in ${profile.city}.` : "Set your city in Profile first."}{" "}
               {profile.allergens.length > 0 && `Dishes with ${profile.allergens.join(", ").replaceAll("_", " ")} stay hidden.`}
@@ -264,6 +283,7 @@ function Message({ message, latest, busy, onReply }: MessageProps) {
         <div className="picks">
           {picks.map((dish) => (
             <button key={dish.id} className="pick" onClick={() => onReply(`I'll take the ${dish.name} from ${dish.restaurant_name}`)}>
+              <FoodArt name={dish.name} />
               <span className={`mark ${dish.veg_type}`} role="img" aria-label={MARK[dish.veg_type]} />
               <strong>{dish.name}</strong>
               <span className="where">{dish.restaurant_name}</span>

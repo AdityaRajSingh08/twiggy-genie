@@ -3,12 +3,17 @@ import { api, ApiError, messageOf, type Cart, type Profile } from "./api";
 import { Auth } from "./Auth";
 import { CartTicket } from "./CartTicket";
 import { Chat } from "./Chat";
+import { OrdersPage } from "./OrdersPage";
 import { ProfilePage } from "./ProfilePage";
+
+const PAGES = ["Chat", "Orders", "Profile"] as const;
 
 export function App() {
   const [profile, setProfile] = useState<Profile | null>();
   const [cart, setCart] = useState<Cart | null>(null);
-  const [showProfile, setShowProfile] = useState(false);
+  const [page, setPage] = useState<(typeof PAGES)[number]>("Chat");
+  /** Something to ask Genie as soon as the chat opens. */
+  const [question, setQuestion] = useState("");
   const [error, setError] = useState("");
   const hasCart = Boolean(cart?.items.length);
 
@@ -40,7 +45,7 @@ export function App() {
   const logOut = async () => {
     try {
       await api("/auth/logout", "POST");
-      setShowProfile(false);
+      setPage("Chat");
       setCart(null);
       setProfile(null);
     } catch (e) {
@@ -55,23 +60,17 @@ export function App() {
           <img src="/icon.svg" alt="" width="34" height="34" /> Twiggy Genie
         </span>
         <nav>
-          <button className="quiet" onClick={() => setShowProfile(!showProfile)}>
-            {showProfile ? "Chat" : "Profile"}
-          </button>
-          <button className="quiet" onClick={logOut}>Log out</button>
+          {PAGES.map((name) => (
+            <button key={name} className="quiet" aria-current={page === name ? "page" : undefined} onClick={() => setPage(name)}>{name}</button>
+          ))}
+          <button className="quiet leave" onClick={logOut}>Log out</button>
         </nav>
       </header>
-      {showProfile ? (
-        <ProfilePage
-          profile={profile}
-          onSaved={(saved) => {
-            setProfile(saved);
-            setShowProfile(false);
-          }}
-        />
-      ) : (
+      {page === "Profile" && <ProfilePage profile={profile} onSaved={setProfile} />}
+      {page === "Orders" && <OrdersPage onAsk={(text) => { setQuestion(text); setPage("Chat"); }} />}
+      {page === "Chat" && (
         <div className={hasCart ? "columns with-cart" : "columns"}>
-          <Chat profile={profile} onCartChange={refreshCart} />
+          <Chat profile={profile} question={question} onAsked={() => setQuestion("")} onCartChange={refreshCart} />
           {hasCart && <CartTicket cart={cart} />}
         </div>
       )}

@@ -25,7 +25,8 @@ export function OrderCard({ initial }: { initial: Order }) {
 
   return (
     <section className="order" aria-live="polite">
-      <p><strong>{order.restaurant.name}</strong> <span className="amount">₹{order.total}</span></p>
+      <p className="muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+      <p className="where-from"><strong>{order.restaurant.name}</strong> <span className="amount">₹{order.total}</span></p>
       {order.status === "CANCELLED" ? (
         <p className="error">This order was cancelled.</p>
       ) : (

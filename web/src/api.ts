@@ -29,6 +29,8 @@ export interface Dish {
 export interface Order {
   order_id: string;
   restaurant: { name: string };
+  items: { dish_id: string; name: string; quantity: number }[];
+  placed_at: string;
   total: number;
   status: "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
   minutes_left: number;
