@@ -70,7 +70,7 @@ export function App() {
       {page === "Orders" && <OrdersPage onAsk={(text) => { setQuestion(text); setPage("Chat"); }} />}
       {page === "Chat" && (
         <div className={hasCart ? "columns with-cart" : "columns"}>
-          <Chat profile={profile} question={question} onAsked={() => setQuestion("")} onCartChange={refreshCart} />
+          <Chat profile={profile} onProfile={setProfile} question={question} onAsked={() => setQuestion("")} onCartChange={refreshCart} />
           {hasCart && <CartTicket cart={cart} />}
         </div>
       )}

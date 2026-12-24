@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { Diet, Profile } from "./api";
+import { messageOf, type Diet, type Profile } from "./api";
+import { findMe } from "./places";
 
 const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
 export const DIETS: [diet: Diet, label: string, means: string, mark: string][] = [
@@ -37,15 +38,15 @@ export function PlaceFields({ value, onChange }: FieldsProps) {
   const set = (change: Partial<Profile>) => onChange({ ...value, ...change });
   const city = value.city ?? "";
 
-  function shareLocation() {
-    setNote("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        set({ location: { lat: coords.latitude, lng: coords.longitude } });
-        setNote("");
-      },
-      () => setNote("Location was not shared, so delivery times use the city centre."),
-    );
+  async function shareLocation() {
+    setNote("Finding you…");
+    try {
+      const { note: found, ...place } = await findMe();
+      set(place);
+      setNote(found);
+    } catch (error) {
+      setNote(messageOf(error));
+    }
   }
 
   return (
@@ -56,7 +57,7 @@ export function PlaceFields({ value, onChange }: FieldsProps) {
       </label>
       <label>
         City
-        <select value={city} onChange={(e) => set({ city: e.target.value, location: null })}>
+        <select value={city} onChange={(e) => { setNote(""); set({ city: e.target.value, location: null }); }}>
           {!CITIES.includes(city) && <option value={city}>{city || "Choose a city"}</option>}
           {CITIES.map((name) => <option key={name}>{name}</option>)}
         </select>
@@ -66,8 +67,8 @@ export function PlaceFields({ value, onChange }: FieldsProps) {
         <input autoComplete="street-address" placeholder="Flat, street, area" value={value.address ?? ""} onChange={(e) => set({ address: e.target.value || null })} />
       </label>
       <div className="wide location">
-        <button type="button" className="quiet" onClick={shareLocation}>{value.location ? "Update my location" : "Use my location"}</button>
-        <small>{note || (value.location ? "Exact location will be saved with your profile." : "Optional. Makes delivery times exact.")}</small>
+        <button type="button" className="quiet" onClick={shareLocation}>📍 {value.location ? "Update my location" : "Use my real location"}</button>
+        <small role="status">{note || (value.location ? "Exact location will be saved with your profile." : "Finds your city and makes delivery times exact.")}</small>
       </div>
     </div>
   );

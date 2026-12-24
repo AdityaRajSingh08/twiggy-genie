@@ -6,6 +6,7 @@ import { OrderCard } from "./OrderCard";
 import { RichText } from "./RichText";
 import { FoodArt } from "./FoodArt";
 import { Genie, type Mood } from "./Genie";
+import { findMe } from "./places";
 import { picksIn } from "./picks";
 import { resultOf, ToolTraces } from "./ToolTrace";
 import { canListen, listen, problemOf, speak, stopSpeaking, type Listening } from "./voice";
@@ -32,6 +33,7 @@ const transport = new DefaultChatTransport({
 
 interface Props {
   profile: Profile;
+  onProfile: (profile: Profile) => void;
   question: string;
   onAsked: () => void;
   onCartChange: () => void;
@@ -48,7 +50,7 @@ export function Chat(props: Props) {
   return <Conversation {...props} history={history} />;
 }
 
-function Conversation({ history, profile, question, onAsked, onCartChange }: Props & { history: UIMessage[] }) {
+function Conversation({ history, profile, onProfile, question, onAsked, onCartChange }: Props & { history: UIMessage[] }) {
   const { messages, sendMessage, setMessages, status, error, clearError } = useChat({ messages: history, transport });
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
@@ -72,7 +74,7 @@ function Conversation({ history, profile, question, onAsked, onCartChange }: Pro
     if (!empty) return;
     api<Usual | null>("/usual").then(setUsual, () => setUsual(null));
     api<{ cuisines_in_city: string[] }>("/restaurants?limit=1").then((found) => setCuisines(found.cuisines_in_city), () => setCuisines([]));
-  }, [empty]);
+  }, [empty, profile.city]);
 
   const [aloud, setAloud] = useSaved("voice-replies", true);
   const [handsFree, setHandsFree] = useSaved("voice-keep-listening", true);
@@ -155,6 +157,18 @@ function Conversation({ history, profile, question, onAsked, onCartChange }: Pro
     send(question);
   }, [question]);
 
+  const [placeNote, setPlaceNote] = useState("");
+  async function useMyLocation() {
+    setPlaceNote("Finding you…");
+    try {
+      const { note, ...place } = await findMe();
+      onProfile(await api<Profile>("/profile", "PUT", { ...profile, ...place }));
+      setPlaceNote(note);
+    } catch (e) {
+      setPlaceNote(messageOf(e));
+    }
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     send(draft);
@@ -207,8 +221,12 @@ function Conversation({ history, profile, question, onAsked, onCartChange }: Pro
                 ))}
               </div>
             )}
-            <p className="promise">
-              {profile.city ? `Delivering in ${profile.city}.` : "Set your city in Profile first."}{" "}
+            <div className="place">
+              <span>📍 {profile.city ? `Delivering in ${profile.city}` : "No city chosen yet"}</span>
+              <button className="link" onClick={useMyLocation}>{profile.location ? "Update my location" : "Use my real location"}</button>
+            </div>
+            <p className="promise" role="status">
+              {placeNote}{" "}
               {profile.allergens.length > 0 && `Dishes with ${profile.allergens.join(", ").replaceAll("_", " ")} stay hidden.`}
             </p>
           </div>
