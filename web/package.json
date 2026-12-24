@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.212",
+    "@fontsource-variable/baloo-2": "^5.3.1",
+    "@fontsource/mukta": "^5.3.1",
     "ai": "^7.1.16",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, messageOf } from "./api";
+import { Genie } from "./Genie";
 import { emptyProfile, ProfileFields } from "./ProfileFields";
 
 export function Auth({ onDone }: { onDone: () => Promise<void> }) {
@@ -27,13 +28,16 @@ export function Auth({ onDone }: { onDone: () => Promise<void> }) {
   return (
     <main className="auth">
       <section className="pitch">
-        <img src="/icon.svg" alt="" width="44" height="44" />
-        <h1>Tell Genie what you feel like eating.</h1>
-        <p className="sample">“Kuch teekha, 300 ke andar, 30 minute mein. Peanut mat dalna.”</p>
-        <p>Your diet and allergies are checked on every dish, and nothing is ordered until you say yes.</p>
+        <Genie mood="speaking" />
+        <h1>Bhook lagi? Bas bol do.</h1>
+        <div className="demo">
+          <p className="message user">Kuch teekha, 300 ke andar. Peanut mat dalna.</p>
+          <p className="message genie">Kadai Paneer, ₹272, 25 minute mein. Mangwa doon?</p>
+        </div>
+        <p>Talk or type, in English, Hindi or a mix. Genie remembers your diet and allergies, and never orders until you say yes.</p>
       </section>
       <form className="card" onSubmit={submit}>
-        <h2>{signingUp ? "Create your account" : "Log in"}</h2>
+        <h2>{signingUp ? "Let’s get to know you" : "Good to see you again"}</h2>
         <label>
           Email
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

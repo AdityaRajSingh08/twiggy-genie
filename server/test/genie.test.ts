@@ -8,13 +8,15 @@ import { couldBeYes } from "../src/genie/consent.js";
 import { replyLanguage } from "../src/genie/language.js";
 import { limitIn } from "../src/genie/limit.js";
 import { withBackups } from "../src/genie/model.js";
+import { toWav } from "../src/genie/voice.js";
+import type { Speaker } from "../src/genie/voice.js";
 import { app as offlineApp, bearer, db, limits, newUser } from "./helpers.js";
 import { scripted, type Step } from "./scripted-model.js";
 
 const servers: Server[] = [];
-async function start(steps: Step[], delay = 0) {
+async function start(steps: Step[], delay = 0, speaker: Speaker | null = null) {
   const { model, seen } = scripted(steps, delay);
-  const server = createApp(db, limits, model).listen(0, "127.0.0.1");
+  const server = createApp(db, limits, model, speaker).listen(0, "127.0.0.1");
   servers.push(server);
   await new Promise((resolve) => server.once("listening", resolve));
   const { token, email } = await newUser({ city: "Bengaluru", defaultBudget: 500 });
@@ -374,4 +376,55 @@ describe("voice", () => {
     ["₹250 के अन्दर", 250],
     ["150 रुपए तक मीठा", 150],
   ])("finds the limit in Hindi speech: %s", (text, limit) => expect(limitIn(text)).toBe(limit));
+});
+
+describe("listening and speaking", () => {
+  const wav = toWav(Buffer.alloc(3200), "audio/l16;rate=16000");
+  const listen = (c: { url: string; headers: Record<string, string> }, body: Buffer, type = "audio/wav") =>
+    fetch(`${c.url}/api/listen`, { method: "POST", headers: { ...c.headers, "Content-Type": type }, body: new Uint8Array(body) });
+  const speak = (c: { url: string; headers: Record<string, string> }, text: string) =>
+    fetch(`${c.url}/api/speak`, { method: "POST", headers: c.headers, body: JSON.stringify({ text }) });
+
+  it("returns the words, or an empty text if nobody spoke", async () => {
+    const c = await start([{ say: " mujhe mutton biryani khani hai\n" }, { say: "NOTHING." }]);
+    expect(await (await listen(c, wav)).json()).toEqual({ text: "mujhe mutton biryani khani hai" });
+    expect(await (await listen(c, wav)).json()).toEqual({ text: "" });
+    expect(await c.history()).toEqual([]); // Hearing alone sends nothing to Genie.
+  });
+
+  it("refuses anything that is not a recording, and anyone not logged in", async () => {
+    const c = await start([]);
+    expect((await listen(c, Buffer.from("hello"))).status).toBe(400);
+    expect((await listen(c, wav, "text/plain")).status).toBe(400);
+    expect((await listen({ url: c.url, headers: {} }, wav)).status).toBe(401);
+    expect((await speak({ url: c.url, headers: { "Content-Type": "application/json" } }, "hi")).status).toBe(401);
+  });
+
+  it("explains a failure to listen without leaking details", async () => {
+    const c = await start([]); // The script is empty, so the model throws.
+    const res = await listen(c, wav);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: { code: "LISTENING_FAILED" } });
+  });
+
+  it("sends the natural voice, or nothing so that the browser speaks", async () => {
+    const c = await start([], 0, async (text) => (text === "busy" ? null : wav));
+    const res = await speak(c, "Mangwa doon?");
+    expect(res.headers.get("content-type")).toContain("audio/wav");
+    expect(Buffer.from(await res.arrayBuffer()).equals(wav)).toBe(true);
+    expect((await speak(c, "busy")).status).toBe(204);
+    expect((await speak(await start([]), "hi")).status).toBe(204);
+  });
+
+  it("gives bare samples a header with their own rate, and leaves a finished file alone", () => {
+    expect(wav.readUInt32LE(24)).toBe(16000);
+    expect(wav.readUInt32LE(40)).toBe(3200);
+    expect(toWav(wav, "audio/wav")).toBe(wav);
+  });
+
+  it("keeps the chat's language when the user taps a dish card", () => {
+    const said = (text: string) => ({ id: text, role: "user" as const, parts: [{ type: "text" as const, text }] });
+    expect(replyLanguage([said("mujhe kuch meetha khana hai"), said("I'll take the Rasmalai from Dosa Junction 7")])).toContain("Hinglish");
+    expect(replyLanguage([said("chup ho ja yaar"), said("mutton biryani khani hai")])).toContain("Hinglish");
+  });
 });

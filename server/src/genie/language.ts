@@ -4,9 +4,9 @@ export type Language = "English" | "Hinglish (Hindi in Latin letters)" | "Hindi"
 
 // Words that are common in Hinglish and are not English words or dish names.
 const HINDI_WORDS =
-  /\b(kuch|kuchh|mujhe|mujhko|mera|meri|mere|hai|hain|nahi+n?|haa?n|haanji|theek|thik|kya|kaise|kitna|kitne|kitni|chahiye|chahie|karo|kardo|krdo|kijiye|dijiye|mangwa|manga|mangao|bhejo|khana|khaana|teekha|tikha|meetha|halka|bhook|bhookh|jaldi|sasta|saste|andar|wala|wali|wale|aur|abhi|yaar|bhai|acha|accha|dalna|daalna|bina|(?<!chow )mein|tak|sirf|dikhao|batao|chalo|bilkul|pakka|rehne|ruko)\b/iu;
-/** "ok", "2" or a press on the website's answer buttons does not show a language, so earlier messages decide. */
-const NEUTRAL = /^[\s\d\p{P}\p{S}]*(ok|okay|hi|hello|thanks|yes|no|yes, place the order|no, not yet)?[\s\d\p{P}\p{S}]*$/iu;
+  /\b(kuch|kuchh|mujhe|mujhko|mera|meri|mere|hai|hain|nahi+n?|haa?n|haanji|theek|thik|kya|kaise|kitna|kitne|kitni|chahiye|chahie|karo|kardo|krdo|kijiye|dijiye|mangwa|manga|mangao|bhejo|khana|khaana|teekha|tikha|meetha|halka|bhook|bhookh|jaldi|sasta|saste|andar|wala|wali|wale|aur|abhi|yaar|bhai|acha|accha|dalna|daalna|bina|(?<!chow )mein|tak|sirf|dikhao|batao|chalo|bilkul|pakka|rehne|ruko|khani|khaani|raha|rahi|bolo|suno|tum|tumhe|arre|arey|chup|gaya|lekin|karna|dedo|dena|lagi|koi)\b/iu;
+/** "ok", "2" or a press on the website's buttons does not show a language, so earlier messages decide. */
+const NEUTRAL = /^[\s\d\p{P}\p{S}]*(ok|okay|hi|hello|thanks|yes|no|yes, place the order|no, not yet|i'll take the .+ from .+)?[\s\d\p{P}\p{S}]*$/iu;
 
 function languageIn(text: string): Language | null {
   if (NEUTRAL.test(text)) return null;

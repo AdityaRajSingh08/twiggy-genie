@@ -10,6 +10,7 @@ export function App() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [error, setError] = useState("");
+  const hasCart = Boolean(cart?.items.length);
 
   const load = useCallback(async () => {
     try {
@@ -51,7 +52,7 @@ export function App() {
     <div className="app">
       <header className="bar">
         <span className="brand">
-          <img src="/icon.svg" alt="" width="28" height="28" /> Twiggy Genie
+          <img src="/icon.svg" alt="" width="34" height="34" /> Twiggy Genie
         </span>
         <nav>
           <button className="quiet" onClick={() => setShowProfile(!showProfile)}>
@@ -69,9 +70,9 @@ export function App() {
           }}
         />
       ) : (
-        <div className="columns">
+        <div className={hasCart ? "columns with-cart" : "columns"}>
           <Chat profile={profile} onCartChange={refreshCart} />
-          <CartTicket cart={cart} />
+          {hasCart && <CartTicket cart={cart} />}
         </div>
       )}
     </div>

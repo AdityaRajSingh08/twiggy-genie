@@ -4,6 +4,7 @@ import { loadConfig } from "./config.js";
 import { migrate } from "./db/migrate.js";
 import { createPool } from "./db/pool.js";
 import { createModel } from "./genie/model.js";
+import { createSpeaker } from "./genie/voice.js";
 
 /** Time for replies in progress to finish. Render stops the process after 30 seconds. */
 const SHUTDOWN_MS = 20_000;
@@ -17,7 +18,7 @@ console.log(`Catalogue: ${loaded.restaurants} restaurants, ${loaded.dishes} dish
 const model = createModel(config);
 console.log(model ? `Genie uses ${config.GENIE_MODEL}` : `Genie is off: no API key for ${config.GENIE_MODEL}`);
 
-const server = createApp(db, config, model).listen(config.PORT, (error) => {
+const server = createApp(db, config, model, createSpeaker(config)).listen(config.PORT, (error) => {
   if (error) throw error;
   console.log(`Twiggy server listening on port ${config.PORT}`);
 });

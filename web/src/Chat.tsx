@@ -1,17 +1,23 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, messageOf, type Profile } from "./api";
+import { api, messageOf, type Cart, type Profile } from "./api";
 import { OrderCard } from "./OrderCard";
 import { RichText } from "./RichText";
-import { resultOf, ToolTrace } from "./ToolTrace";
-import { canListen, speak, stopSpeaking, useListening, type VoiceLanguage } from "./voice";
+import { Genie, type Mood } from "./Genie";
+import { picksIn } from "./picks";
+import { resultOf, ToolTraces } from "./ToolTrace";
+import { canListen, listen, problemOf, speak, stopSpeaking, type Listening } from "./voice";
 
-const STARTERS = [
-  "Something spicy under ₹300 that arrives in 30 minutes",
-  "Kuch halka lunch, 250 ke andar",
-  "What is good for right now?",
+/** Greetings and ideas for the time of day, so the first screen already fits the moment. */
+const MOMENTS: { until: number; hello: string; ideas: string[] }[] = [
+  { until: 5, hello: "Late night craving", ideas: ["Midnight snack under ₹200", "Kuch meetha chahiye", "Something quick, within 25 minutes"] },
+  { until: 11, hello: "Good morning", ideas: ["A light breakfast under ₹150", "Dosa ya idli, jaldi se", "Something filling but not spicy"] },
+  { until: 16, hello: "Lunch time", ideas: ["Kuch halka lunch, 250 ke andar", "Something spicy under ₹300", "Lunch for two"] },
+  { until: 19, hello: "Snack time", ideas: ["Shaam ka snack, 150 ke andar", "Something crispy and spicy", "I'm looking for desserts"] },
+  { until: 24, hello: "Dinner time", ideas: ["Something spicy under ₹300, within 30 minutes", "Kuch halka dinner, 250 ke andar", "Dinner for two"] },
 ];
+const momentNow = () => MOMENTS.find((m) => new Date().getHours() < m.until)!;
 
 interface Usual { times_ordered: number; items: { name: string; quantity: number }[]; problems: unknown[] }
 
@@ -63,39 +69,78 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
     if (empty) api<Usual | null>("/usual").then(setUsual, () => setUsual(null));
   }, [empty]);
 
-  const [language, setLanguage] = useSaved<VoiceLanguage>("voice-language", "en-IN");
-  const [aloud, setAloud] = useSaved<"on" | "off">("voice-replies", "on");
+  const [aloud, setAloud] = useSaved("voice-replies", true);
+  const [handsFree, setHandsFree] = useSaved("voice-keep-listening", true);
+  const [voice, setVoice] = useState<"off" | "listening" | "understanding" | "preparing" | "speaking">("off");
   const [voiceProblem, setVoiceProblem] = useState("");
-  const replyAloud = useRef(false);
-  const voice = useListening({
-    onHearing: setDraft,
-    onHeard: (text) => (text ? send(text, true) : setDraft("")),
-    onProblem: setVoiceProblem,
-  });
-  useEffect(() => stopSpeaking, []);
+  const listening = useRef<Listening | null>(null);
+  const spokenTurn = useRef(false);
+  useEffect(() => () => {
+    listening.current?.cancel();
+    stopSpeaking();
+  }, []);
+
   useEffect(() => {
     // A spoken question gets a spoken answer, once the whole reply is there.
-    if (busy || !replyAloud.current) return;
+    if (busy || !spokenTurn.current) return;
     const last = messages.at(-1);
     if (last?.role !== "assistant") return;
-    replyAloud.current = false;
-    if (aloud === "on" && status === "ready") speak(textOf(last));
-  }, [busy, status, messages, aloud]);
+    spokenTurn.current = false;
+    if (status !== "ready") return;
+    const ordered = last.parts.some((p) => isToolUIPart(p) && getToolName(p) === "place_order");
+    const carryOn = () => handsFree && !ordered && void startListening(true);
+    if (!aloud) return void carryOn();
+    setVoice("preparing");
+    void speak(textOf(last), () => setVoice("speaking")).then((whole) => {
+      setVoice((now) => (now === "speaking" || now === "preparing" ? "off" : now));
+      if (whole) carryOn();
+    });
+  }, [busy, status, messages]);
+
+  /** If Genie opened the microphone by itself, silence just closes it. */
+  async function startListening(byItself = false) {
+    if (listening.current) return;
+    setVoiceProblem("");
+    setVoice("listening");
+    const current = listen(() => setVoice("understanding"));
+    listening.current = current;
+    try {
+      const text = await current.text;
+      listening.current = null;
+      setVoice("off");
+      if (text) send(text, true);
+      else if (!byItself && !stoppedByUser.current) setVoiceProblem("I didn't hear anything. Tap me and try again.");
+    } catch (error) {
+      listening.current = null;
+      setVoice("off");
+      setVoiceProblem(problemOf(error));
+    }
+    stoppedByUser.current = false;
+  }
+  const stoppedByUser = useRef(false);
+
+  function tapGenie() {
+    if (voice === "listening") listening.current?.finish();
+    else if (voice === "speaking" || voice === "preparing") {
+      stopSpeaking();
+      void startListening();
+    } else if (voice === "off" && !busy) void startListening();
+  }
+  function stopVoice() {
+    stoppedByUser.current = true;
+    listening.current?.cancel();
+    stopSpeaking();
+  }
 
   function send(text: string, spoken = false) {
     if (!text.trim() || busy) return;
     clearError();
-    stopSpeaking();
+    if (!spoken) stopVoice();
+    stoppedByUser.current = false;
     setVoiceProblem("");
     setDraft("");
-    replyAloud.current = spoken;
+    spokenTurn.current = spoken;
     void sendMessage({ text: text.slice(0, 2000) }, { body: { spoken } });
-  }
-
-  function toggleMicrophone() {
-    setVoiceProblem("");
-    if (voice.listening) voice.stop();
-    else voice.start(language);
   }
 
   function submit(event: FormEvent) {
@@ -104,126 +149,144 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
   }
 
   function startAgain() {
+    stopVoice();
     clearError();
     setResetError("");
     api("/chat", "DELETE").then(() => setMessages([]), (e) => setResetError(messageOf(e)));
   }
 
   const problem = voiceProblem || resetError || (error && messageOf(error));
+  const mood: Mood = voice === "listening" ? "listening" : voice === "speaking" ? "speaking" : busy || voice === "understanding" || voice === "preparing" ? "thinking" : "idle";
+  const saying =
+    voice === "listening" ? "I'm listening. Take your time, I'll wait till you finish."
+    : voice === "understanding" ? "Got it, one second…"
+    : voice === "preparing" ? "Clearing my throat…"
+    : voice === "speaking" ? "Tap me to jump in"
+    : status === "submitted" ? "Hmm, let me see…"
+    : status === "streaming" ? "On it…"
+    : canListen() ? "Tap me and talk" : "";
+  const moment = momentNow();
+  const genie = (
+    <button type="button" className="genie-button" disabled={!canListen() || busy || voice === "understanding"} onClick={tapGenie}
+      aria-label={voice === "listening" ? "I have finished speaking" : "Talk to Genie"}>
+      <Genie mood={mood} />
+    </button>
+  );
   return (
-    <main className="chat">
+    <main className={empty ? "chat fresh" : "chat"}>
       <div className="messages">
-        {!messages.length && (
+        {empty && (
           <div className="welcome">
-            <h1>What are you in the mood for{profile.name ? `, ${profile.name}` : ""}?</h1>
-            <p className="muted">
-              Delivering in {profile.city ?? "no city yet: set one in your profile"}.{" "}
-              {profile.allergens.length > 0 && `Always hidden: dishes with ${profile.allergens.join(", ").replaceAll("_", " ")}.`}
-            </p>
+            {genie}
+            <p className="saying" role="status">{saying}</p>
+            <h1>{moment.hello}{profile.name ? `, ${profile.name}` : ""}! Kya khaoge?</h1>
             <div className="starters">
               {usual && !usual.problems.length && (
-                <button className="quiet" onClick={() => send(usual.times_ordered > 1 ? "Order my usual" : "Order the same as last time")}>
+                <button className="usual" onClick={() => send(usual.times_ordered > 1 ? "Order my usual" : "Order the same as last time")}>
                   {usual.times_ordered > 1 ? "My usual" : "Same as last time"}: {usual.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}
                 </button>
               )}
-              {STARTERS.map((text) => <button key={text} className="quiet" onClick={() => send(text)}>{text}</button>)}
+              {moment.ideas.map((text) => <button key={text} onClick={() => send(text)}>{text}</button>)}
             </div>
+            <p className="promise">
+              {profile.city ? `Delivering in ${profile.city}.` : "Set your city in Profile first."}{" "}
+              {profile.allergens.length > 0 && `Dishes with ${profile.allergens.join(", ").replaceAll("_", " ")} stay hidden.`}
+            </p>
           </div>
         )}
         {messages.map((message, i) => (
-          <Message key={message.id} message={message} awaiting={i === messages.length - 1 && !busy} onReply={send} />
+          <Message key={message.id} message={message} latest={i === messages.length - 1} busy={busy} onReply={send} />
         ))}
-        {status === "submitted" && <p className="muted" role="status">Genie is thinking…</p>}
         {problem && <p role="alert" className="error">{problem}</p>}
         <div ref={end} />
       </div>
-      <form className="composer" onSubmit={submit}>
-        <input
-          aria-label="Message Genie"
-          placeholder={voice.listening ? "Listening… speak now" : "Tell Genie what you want to eat"}
-          maxLength={2000}
-          readOnly={voice.listening}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        {canListen() && (
-          <button
-            type="button"
-            className={voice.listening ? "mic on" : "mic quiet"}
-            aria-label={voice.listening ? "Stop listening" : "Speak to Genie"}
-            aria-pressed={voice.listening}
-            disabled={busy}
-            onClick={toggleMicrophone}
-          >
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <rect x="9" y="3" width="6" height="11" rx="3" />
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-            </svg>
-          </button>
-        )}
-        <button disabled={busy || voice.listening || !draft.trim()}>Send</button>
-        {messages.length > 0 && <button type="button" className="link" disabled={busy} onClick={startAgain}>New chat</button>}
-      </form>
-      {canListen() && (
-        <div className="voice">
-          <label>
-            Speak in
-            <select value={language} disabled={voice.listening} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}>
-              <option value="en-IN">English</option>
-              <option value="hi-IN">हिन्दी / Hinglish</option>
-            </select>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={aloud === "on"}
-              onChange={(e) => {
-                if (!e.target.checked) stopSpeaking();
-                setAloud(e.target.checked ? "on" : "off");
-              }}
-            />
-            Read answers aloud
-          </label>
-          <span>Orders always need a tap.</span>
+      <div className="dock">
+        {!empty && <p className="saying" role="status">{saying}</p>}
+        <form className="composer" onSubmit={submit}>
+          {!empty && genie}
+          <input
+            aria-label="Message Genie"
+            placeholder={voice === "listening" ? "Listening…" : "Or type it here"}
+            maxLength={2000}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          {voice === "listening" || voice === "speaking" || voice === "preparing"
+            ? <button type="button" onClick={stopVoice}>Stop</button>
+            : <button disabled={busy || !draft.trim()}>Send</button>}
+        </form>
+        <div className="options">
+          {canListen() && <Switch label="Speak replies" on={aloud} onChange={(on) => { if (!on) stopSpeaking(); setAloud(on); }} />}
+          {canListen() && <Switch label="Keep the conversation going" on={handsFree} onChange={setHandsFree} />}
+          {!empty && <button type="button" className="link" disabled={busy} onClick={startAgain}>New chat</button>}
         </div>
-      )}
+      </div>
     </main>
   );
 }
 
-/** A choice remembered in this browser. */
-function useSaved<T extends string>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => (localStorage.getItem(key) as T | null) ?? initial);
-  return [value, (next: T) => { localStorage.setItem(key, next); setValue(next); }] as const;
+function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return <label className="switch"><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
+}
+
+/** An on or off choice remembered in this browser. */
+function useSaved(key: string, initial: boolean) {
+  const [value, setValue] = useState(() => (localStorage.getItem(key) ?? (initial ? "on" : "off")) === "on");
+  return [value, (next: boolean) => { localStorage.setItem(key, next ? "on" : "off"); setValue(next); }] as const;
 }
 
 interface MessageProps {
   message: UIMessage;
-  awaiting: boolean;
+  latest: boolean;
+  busy: boolean;
   onReply: (text: string) => void;
 }
 
-function Message({ message, awaiting, onReply }: MessageProps) {
+const MARK = { veg: "Vegetarian", egg: "Contains egg", nonveg: "Non-vegetarian" };
+
+function Message({ message, latest, busy, onReply }: MessageProps) {
   if (message.role === "user") return <div className="message user">{textOf(message)}</div>;
 
   const tools = message.parts.filter(isToolUIPart);
+  const text = textOf(message);
+  const awaiting = latest && !busy;
   const placed = tools.map((p) => (getToolName(p) === "place_order" ? resultOf(p)?.order : null)).find(Boolean);
   const lastCheckout = tools.filter((p) => ["preview_order", "place_order"].includes(getToolName(p)) && resultOf(p)).at(-1);
-  const needsAnswer = awaiting && lastCheckout && resultOf(lastCheckout).confirmation_id;
+  const checkout = awaiting && lastCheckout ? resultOf(lastCheckout) : null;
+  const bill: Cart | null = checkout?.confirmation_id ? (checkout.cart ?? null) : null;
+  const picks = awaiting && !lastCheckout ? picksIn(text, tools.map(resultOf)) : [];
 
   return (
     <div className="message genie">
-      {message.parts.map((part, i) => {
-        if (part.type === "text") return <RichText key={i} text={part.text} />;
-        if (isToolUIPart(part)) return <ToolTrace key={i} part={part} />;
-        return null;
-      })}
-      {placed && <OrderCard initial={placed} />}
-      {needsAnswer && (
-        <div className="answer">
-          <button onClick={() => onReply("Yes, place the order")}>Yes, place the order</button>
-          <button className="quiet" onClick={() => onReply("No, not yet")}>Not yet</button>
+      <ToolTraces parts={tools} busy={latest && busy} />
+      {text && <div className="bubble"><RichText text={text} /></div>}
+      {picks.length > 0 && (
+        <div className="picks">
+          {picks.map((dish) => (
+            <button key={dish.id} className="pick" onClick={() => onReply(`I'll take the ${dish.name} from ${dish.restaurant_name}`)}>
+              <span className={`mark ${dish.veg_type}`} role="img" aria-label={MARK[dish.veg_type]} />
+              <strong>{dish.name}</strong>
+              <span className="where">{dish.restaurant_name}</span>
+              <span className="facts">
+                <b>₹{dish.price}</b>
+                {dish.eta_minutes !== null && <span>{Math.round(dish.eta_minutes)} min</span>}
+                {dish.spice_level > 0 && <span className="spice" role="img" aria-label={`Spice ${dish.spice_level} of 5`}>{"🌶".repeat(dish.spice_level)}</span>}
+              </span>
+            </button>
+          ))}
         </div>
+      )}
+      {placed && <OrderCard initial={placed} />}
+      {checkout?.confirmation_id && (
+        <section className="bill" aria-label="Your order">
+          {bill && (
+            <p><span>{bill.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span><b className="amount">₹{bill.total}</b></p>
+          )}
+          <div className="answer">
+            <button onClick={() => onReply("Yes, place the order")}>Yes, place the order</button>
+            <button className="quiet" onClick={() => onReply("No, not yet")}>Not yet</button>
+          </div>
+        </section>
       )}
     </div>
   );

@@ -16,6 +16,16 @@ export interface Cart {
   default_budget: number | null;
   problems: { message: string }[];
 }
+/** A dish as the search and menu tools return it. */
+export interface Dish {
+  id: string;
+  name: string;
+  veg_type: "veg" | "egg" | "nonveg";
+  spice_level: number;
+  price: number;
+  eta_minutes: number | null;
+  restaurant_name: string;
+}
 export interface Order {
   order_id: string;
   restaurant: { name: string };

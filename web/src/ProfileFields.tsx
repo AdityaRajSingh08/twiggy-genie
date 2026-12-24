@@ -11,7 +11,7 @@ const ALLERGENS: [string, string][] = [
 ];
 
 export const emptyProfile: Profile = {
-  name: null, address: null, city: "Bengaluru", location: null, diet: "veg", allergens: [], defaultBudget: 500,
+  name: null, address: null, city: "Bengaluru", location: null, diet: "" as Diet, allergens: [], defaultBudget: 500,
 };
 
 interface Props {
@@ -63,7 +63,7 @@ export function ProfileFields({ value, onChange }: Props) {
         <div className="chips">
           {DIETS.map(([diet, label]) => (
             <label key={diet} className="chip">
-              <input type="radio" name="diet" checked={value.diet === diet} onChange={() => set({ diet })} />
+              <input type="radio" name="diet" required checked={value.diet === diet} onChange={() => set({ diet })} />
               <span>{label}</span>
             </label>
           ))}

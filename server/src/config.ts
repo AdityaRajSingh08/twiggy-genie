@@ -8,6 +8,10 @@ const schema = z.object({
   EVAL_RATE_LIMIT: z.coerce.number().int().positive().default(60),
   CHAT_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   GENIE_MODEL: z.string().default("google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite"),
+  /** Gemini speech models that take turns, because the free tier allows few clips a day for each. */
+  VOICE_MODEL: z
+    .string()
+    .default("gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts"),
   GEMINI_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
 });

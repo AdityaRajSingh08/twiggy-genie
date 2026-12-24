@@ -184,7 +184,10 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 | An empty search explains itself | Reading 40 passing chats showed some with a bare "no", and one that said nothing was open when only the price limit was the problem. The search result now says in one sentence what ruled everything out, and names dishes that can be offered. This also helps Claude or Cursor | A slightly longer search result |
 | Code picks the reply language | The model sometimes answered English messages in Hinglish. A word list now decides, and "ok" or a button press keeps the language of the chat | Hinglish with none of the listed words is answered in English |
 | A spoken yes cannot order | Speech recognition mishears, and an order is hard to take back. The server never offers `place_order` for a spoken message. Code, not the model, then makes a new preview: in a trial the model only said "please tap", and there was no button to tap | Ordering by voice needs one tap at the end |
-| Voice uses the browser's own speech features | No key, cost or extra library, and it goes through the same chat and rules as typing | Not every browser has it, and the browser decides who processes the audio |
+| Gemini does the listening, and the website decides when the user has finished | The first version used the browser's speech recognition. In the first real test it stopped at every pause, sending "main mutton", and heard "So Genie" as "sociology". Now code waits for two quiet seconds, compared with the background noise | About 2 to 3 seconds to understand a sentence, and one more model call |
+| Four speech models take turns, then the browser's voice | Each free model allows only a few clips a day | The voice can change during a busy day |
+| Genie offers choices for a bare "desserts" | In the same test it put the first dessert in the cart, and the user did not want it. With a taste, limit or dish it still picks one at once | One more step for vague requests |
+| Dish cards come only from tool results | A dish the model makes up gets no card to tap | A reply that rounds a price shows no card |
 | The yes check uses a word list | Predictable and testable in English, Hindi and Hinglish | An unusual yes means the user is asked once more. |
 | Chat history stays on the server | A browser cannot fake an earlier preview | One conversation per user |
 

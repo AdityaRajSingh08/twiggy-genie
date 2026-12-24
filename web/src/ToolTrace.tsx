@@ -57,8 +57,23 @@ function summary(name: string, input: any, result: any): string {
   }
 }
 
+/** All of Genie's work for one reply, folded into one line that names every tool. */
+export function ToolTraces({ parts, busy }: { parts: ToolPart[]; busy: boolean }) {
+  const last = parts.at(-1);
+  if (!last) return null;
+  return (
+    <details className="traces">
+      <summary>
+        <span>{busy ? `${RUNNING[getToolName(last)] ?? "Working"}…` : `Genie took ${parts.length} step${parts.length === 1 ? "" : "s"}`}</span>
+        {parts.map((part) => <code key={part.toolCallId} className={refusalOf(part) ? "refused" : ""}>{getToolName(part)}</code>)}
+      </summary>
+      {parts.map((part) => <ToolTrace key={part.toolCallId} part={part} />)}
+    </details>
+  );
+}
+
 /** One line per tool call. Opens to show exactly what was sent and returned. */
-export function ToolTrace({ part }: { part: ToolPart }) {
+function ToolTrace({ part }: { part: ToolPart }) {
   const name = getToolName(part);
   const result = resultOf(part);
   const refusal = refusalOf(part);

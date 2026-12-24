@@ -4,6 +4,7 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
 import type { LanguageModel } from "ai";
 import express, { type Express } from "express";
+import { z } from "zod";
 import { rateLimit, type Options as RateLimitOptions } from "express-rate-limit";
 import helmet from "helmet";
 import { createEvalUser, logIn, loginInput, signUp, signupInput } from "./auth/accounts.js";
@@ -15,6 +16,7 @@ import type { Config } from "./config.js";
 import { withTransaction, type Db } from "./db/pool.js";
 import { AppError, errorHandler, notFound } from "./http/errors.js";
 import { genieRoutes } from "./genie/routes.js";
+import { transcribe, type Speaker } from "./genie/voice.js";
 import { createTwiggyMcpServer } from "./mcp/server.js";
 import { addToCart, addToCartInput, clearCart, viewCart } from "./orders/cart.js";
 import { placeInput, placeOrder, previewInput, previewOrder } from "./orders/checkout.js";
@@ -26,6 +28,8 @@ type AppConfig = Pick<Config, "TRUST_PROXY" | "AUTH_RATE_LIMIT" | "EVAL_RATE_LIM
 
 const WEBSITE = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const MCP_CALLS_PER_MINUTE = 300;
+const MAX_RECORDING = "1500kb"; // 30 seconds is just under 1 MB.
+const speakInput = z.strictObject({ text: z.string().trim().min(1).max(600) });
 const TRACKING_POLL_MS = 2000;
 
 const perMinute = (limit: number, options: Partial<RateLimitOptions> = {}) =>
@@ -40,7 +44,7 @@ const perMinute = (limit: number, options: Partial<RateLimitOptions> = {}) =>
     },
   });
 
-export function createApp(db: Db, config: AppConfig, model: LanguageModel | null = null): Express {
+export function createApp(db: Db, config: AppConfig, model: LanguageModel | null = null, speaker: Speaker | null = null): Express {
   const app = express();
   app.set("trust proxy", config.TRUST_PROXY);
   app.use(helmet());
@@ -153,6 +157,22 @@ export function createApp(db: Db, config: AppConfig, model: LanguageModel | null
 
   const byUser = { keyGenerator: (req: unknown) => callerOf(req as express.Request).userId };
   app.use("/api/chat", genieRoutes(db, model, session, perMinute(config.CHAT_RATE_LIMIT, byUser)));
+
+  // Voice. The website records and plays sound, and the AI provider's key stays here.
+  const recording = express.raw({ type: "audio/wav", limit: MAX_RECORDING });
+  app.post("/api/listen", session, perMinute(config.CHAT_RATE_LIMIT, byUser), recording, async (req, res) => {
+    if (!model) throw new AppError(503, "GENIE_OFFLINE", "Genie has no AI model configured.");
+    if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 4).toString("latin1") !== "RIFF") {
+      throw new AppError(400, "INVALID_RECORDING", "Send the recording as audio/wav.");
+    }
+    res.json({ text: await transcribe(model, req.body) });
+  });
+  app.post("/api/speak", session, perMinute(config.CHAT_RATE_LIMIT, byUser), async (req, res) => {
+    const { text } = speakInput.parse(req.body);
+    const audio = await speaker?.(text);
+    if (audio) res.type("audio/wav").send(audio);
+    else res.status(204).end(); // The browser then uses its own voice.
+  });
 
   // One MCP token per user: creating a new one cancels the old one.
   app.post("/api/mcp-token", session, async (req, res) => {

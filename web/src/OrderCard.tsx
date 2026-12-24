@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { api, messageOf, type Order } from "./api";
 
 const STAGES: [Order["status"], string][] = [
@@ -30,6 +30,7 @@ export function OrderCard({ initial }: { initial: Order }) {
         <p className="error">This order was cancelled.</p>
       ) : (
         <>
+          <div className="road" style={{ "--reached": reached / (STAGES.length - 1) } as CSSProperties}><i /><span aria-hidden="true">🛵</span></div>
           <ol className="stages">
             {STAGES.map(([status, label], i) => (
               <li key={status} className={i <= reached ? "reached" : ""} aria-current={i === reached ? "step" : undefined}>{label}</li>
