@@ -21,6 +21,12 @@ function describeUsual(usual: UsualOrder | null): string {
     : `${about}\nIf the user asks for their usual, or the same as before, add exactly these dishes and quantities without searching, then preview. Do not bring it up otherwise.`;
 }
 
+const SPOKEN = `
+
+## The user is speaking
+Their words come from speech recognition, so a dish name may be slightly wrong: search for the closest real one. Your reply is read aloud: at most three short sentences, no lists and no ids.
+An order cannot be placed by voice. If the user says yes to a preview, nothing has been ordered yet: say what is ready and its price, and ask them to tap "Yes, place the order".`;
+
 interface Context {
   profile: ProfileInput;
   cart: Cart;
@@ -29,17 +35,19 @@ interface Context {
   /** The price limit the user stated in the chat. */
   limit: number | null;
   language: Language;
+  /** The user is talking, and will hear the reply. */
+  spoken: boolean;
 }
 
 /** Genie's instructions, with the user's current profile, cart and habits, so it starts from real data. */
-export function genieInstructions({ profile, cart, usual, now, limit, language }: Context): string {
+export function genieInstructions({ profile, cart, usual, now, limit, language, spoken }: Context): string {
   const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" }).format(now);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(now));
   const cartLines = cart.items.map((i) => `- ${i.quantity} x ${i.name} (${i.dish_id}), ₹${i.unit_price} each, spice ${i.spice_level}/5`);
 
   return `You are Genie, Twiggy's food ordering assistant. You order by using the tools. Be brief, warm and concrete.
 
-Write this reply in ${language}. Tool arguments are always in English.
+Write this reply in ${language}. Tool arguments are always in English.${spoken ? SPOKEN : ""}
 
 ## User
 City: ${profile.city ?? "not set"}. Diet: ${profile.diet}. Allergens: ${profile.allergens.join(", ") || "none"}. Usual budget: ${profile.defaultBudget ? `₹${profile.defaultBudget}` : "not set"}.

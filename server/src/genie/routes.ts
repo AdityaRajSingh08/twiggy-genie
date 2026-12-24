@@ -10,7 +10,11 @@ import { deliveryPoint } from "../profile/delivery-point.js";
 import { requireProfile } from "../profile/profile.js";
 import { runGenie } from "./agent.js";
 
-const chatInput = z.strictObject({ text: z.string().trim().min(1).max(2000) });
+const chatInput = z.strictObject({
+  text: z.string().trim().min(1).max(2000),
+  /** True if the text came from speech recognition, which can mishear. */
+  spoken: z.boolean().default(false),
+});
 
 async function loadChat(db: Db, userId: string): Promise<UIMessage[]> {
   const { rows } = await db.query<{ messages: UIMessage[] }>("SELECT messages FROM chats WHERE user_id = $1", [userId]);
@@ -42,7 +46,7 @@ export function genieRoutes(db: Db, model: LanguageModel | null, session: Reques
 
   router.post("/", session, limit, async (req, res) => {
     const { userId, token } = callerOf(req);
-    const { text } = chatInput.parse(req.body);
+    const { text, spoken } = chatInput.parse(req.body);
     if (!model) throw new AppError(503, "GENIE_OFFLINE", "Genie has no AI model configured.");
     deliveryPoint(await requireProfile(db, userId)); // Fails early with a clear message if no city is set.
     if (busy.has(userId)) throw new AppError(409, "CHAT_BUSY", "Genie is still replying.");
@@ -50,13 +54,15 @@ export function genieRoutes(db: Db, model: LanguageModel | null, session: Reques
 
     const startedAt = Date.now();
     let stream;
+    let close: () => Promise<void>;
     try {
       const history = await loadChat(db, userId);
       const message: UIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text }] };
       const mcpUrl = `http://127.0.0.1:${req.socket.localPort}/mcp`;
-      const result = await runGenie({ db, model, userId, token, mcpUrl, history, message, text });
+      const turn = await runGenie({ db, model, userId, token, mcpUrl, history, message, text, spoken });
+      close = turn.close;
       stream = toUIMessageStream({
-        stream: result.stream,
+        stream: turn.stream,
         originalMessages: [...history, message],
         generateMessageId: generateId,
         messageMetadata: ({ part }) =>
@@ -74,6 +80,7 @@ export function genieRoutes(db: Db, model: LanguageModel | null, session: Reques
     void toFinish
       .pipeTo(new WritableStream())
       .catch((error) => console.error("Genie turn did not finish cleanly:", error))
+      .finally(() => close().catch(() => {}))
       .finally(() => busy.delete(userId));
     await pipeUIMessageStreamToResponse({ response: res, stream: toBrowser });
   });

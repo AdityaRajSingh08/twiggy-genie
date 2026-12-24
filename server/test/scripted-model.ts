@@ -11,10 +11,10 @@ const usage = {
 
 /** A model that follows a script, so we can make it behave badly on purpose. */
 export function scripted(steps: Step[], delay = 0) {
-  const seen: { tools: string[]; prompt: string }[] = [];
+  const seen: { tools: string[]; prompt: string; forced?: string }[] = [];
   const model = new MockLanguageModelV4({
-    doStream: async ({ prompt, tools }) => {
-      seen.push({ tools: (tools ?? []).map((t) => t.name).sort(), prompt: JSON.stringify(prompt) });
+    doStream: async ({ prompt, tools, toolChoice }) => {
+      seen.push({ tools: (tools ?? []).map((t) => t.name).sort(), prompt: JSON.stringify(prompt), ...(toolChoice?.type === "tool" ? { forced: toolChoice.toolName } : {}) });
       const step = steps[seen.length - 1];
       if (!step) throw new Error("The script has no more steps");
       const id = `text-${Math.random()}`;

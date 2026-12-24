@@ -1,10 +1,10 @@
 import { isToolUIPart, getToolName, type UIMessage } from "ai";
 
-const AMOUNT = String.raw`(₹|\brs\.?|\binr)?\s*(\d[\d,]*(?:\.\d+)?)(?!\.?\d)(k\b)?\s*(rs\b\.?|rupees?\b|rupaye\b|bucks\b|/-)?`;
+const AMOUNT = String.raw`(₹|\brs\.?|\binr)?\s*(\d[\d,]*(?:\.\d+)?)(?!\.?\d)(k\b)?\s*(rs\b\.?|rupees?\b|rupaye\b|bucks\b|/-|रुपये|रुपए|रुपया|रूपये)?`;
 /** "under 30 minutes" is not money, and "under 300 each" is not a limit on the total. */
 const NOT_A_TOTAL = String.raw`(?!\s*(?:rs\b\.?|rupees?\b|rupaye\b|bucks\b|/-)?\s*-?\s*(?:m|mins?|minutes?|h|hrs?|hours?|kms?|met(?:er|re)s?|k?cals?|calories|g|gms?|grams?|people|persons?|stars?|am|pm|baje|each|per|apiece|items?|dishes|plates?)\b|\s*%)`;
 const BEFORE = String.raw`\b(?:under|below|less than|cheaper than|within|up ?to|at most|no more than|not more than|max(?:imum)?(?: of)?|(?:budget|limit)(?: is| of| to|:)?(?: now)?)\s*`;
-const AFTER = String.raw`\s*(?:max\b|or less\b|or under\b|tak\b|ke andar\b|ke under\b|se kam\b|से कम|तक|के अंदर)`;
+const AFTER = String.raw`\s*(?:max\b|or less\b|or under\b|tak\b|ke andar\b|ke under\b|se kam\b|से कम|तक|के अंदर|के अन्दर|से नीचे)`;
 const LIMIT = new RegExp(`${BEFORE}${AMOUNT}${NOT_A_TOTAL}|${AMOUNT}${AFTER}`, "giu");
 const NO_LIMIT =
   /\b(no (price |budget )?limit|any price|(forget|ignore|remove|drop) (the |my |that )?(price |budget )?(limit|budget)|(price|budget|cost) (doesn['’]?t|does not) matter)\b/iu;

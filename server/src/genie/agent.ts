@@ -22,13 +22,17 @@ interface Turn {
   history: UIMessage[];
   message: UIMessage;
   text: string;
+  spoken: boolean;
 }
 
-/** Leaves place_order usable only for the preview the user has already seen and seems to accept. */
-function gatePlaceOrder(tools: ToolSet, history: UIMessage[], reply: string): ToolSet {
+/**
+ * Leaves place_order usable only for the preview the user has already seen and seems to accept.
+ * A spoken yes is never enough, because speech recognition can mishear: the user has to tap or type it.
+ */
+function gatePlaceOrder(tools: ToolSet, history: UIMessage[], reply: string, spoken: boolean): ToolSet {
   const { place_order, ...others } = tools;
   const shownId = shownConfirmationId(history);
-  if (!place_order?.execute || !shownId || !couldBeYes(reply)) return others;
+  if (spoken || !place_order?.execute || !shownId || !couldBeYes(reply)) return others;
   if (limitIn(reply)) return others; // "Yes, but under 200" needs a new preview.
   const execute = place_order.execute;
   return {
@@ -79,7 +83,7 @@ function inOrder(tools: ToolSet): ToolSet {
   );
 }
 
-/** Runs one turn of the conversation and returns the model's stream. */
+/** Runs one turn of the conversation. Call close once the stream has ended, not before: a turn can recover from an error. */
 export async function runGenie(turn: Turn) {
   const { db, userId, history, message } = turn;
   const profile = await requireProfile(db, userId);
@@ -89,20 +93,23 @@ export async function runGenie(turn: Turn) {
   });
   try {
     const limit = statedLimit([...history, message]);
-    const tools = inOrder(gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text));
-    return streamText({
+    const tools = inOrder(gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text, turn.spoken));
+    // After a spoken yes the user needs something to tap, so a new preview is made, not left to the model.
+    const needsTap = turn.spoken && shownConfirmationId(history) !== null && couldBeYes(turn.text);
+    const { stream } = streamText({
       model: turn.model,
-      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language: replyLanguage([...history, message]) }),
+      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language: replyLanguage([...history, message]), spoken: turn.spoken }),
       messages: await convertToModelMessages([...history.slice(-MAX_HISTORY), message]),
       tools,
       stopWhen: isStepCount(MAX_STEPS),
-      onEnd: () => mcp.close(),
-      onError: async ({ error }) => {
+      prepareStep: ({ stepNumber }) =>
+        needsTap && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "preview_order" } } : undefined,
+      onError: ({ error }) => {
         // Only the message: the full error object contains the whole conversation.
         console.error("Genie failed:", error instanceof Error ? error.message : "unknown error");
-        await mcp.close();
       },
     });
+    return { stream, close: () => mcp.close() };
   } catch (error) {
     await mcp.close();
     throw error;

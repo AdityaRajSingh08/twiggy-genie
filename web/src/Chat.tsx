@@ -5,6 +5,7 @@ import { api, messageOf, type Profile } from "./api";
 import { OrderCard } from "./OrderCard";
 import { RichText } from "./RichText";
 import { resultOf, ToolTrace } from "./ToolTrace";
+import { canListen, speak, stopSpeaking, useListening, type VoiceLanguage } from "./voice";
 
 const STARTERS = [
   "Something spicy under ₹300 that arrives in 30 minutes",
@@ -19,7 +20,7 @@ const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "t
 // Only the new message is sent. The server keeps the conversation.
 const transport = new DefaultChatTransport({
   api: "/api/chat",
-  prepareSendMessagesRequest: ({ messages }) => ({ body: { text: textOf(messages.at(-1)) } }),
+  prepareSendMessagesRequest: ({ messages, body }) => ({ body: { text: textOf(messages.at(-1)), spoken: body?.spoken === true } }),
 });
 
 interface Props {
@@ -62,11 +63,39 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
     if (empty) api<Usual | null>("/usual").then(setUsual, () => setUsual(null));
   }, [empty]);
 
-  function send(text: string) {
+  const [language, setLanguage] = useSaved<VoiceLanguage>("voice-language", "en-IN");
+  const [aloud, setAloud] = useSaved<"on" | "off">("voice-replies", "on");
+  const [voiceProblem, setVoiceProblem] = useState("");
+  const replyAloud = useRef(false);
+  const voice = useListening({
+    onHearing: setDraft,
+    onHeard: (text) => (text ? send(text, true) : setDraft("")),
+    onProblem: setVoiceProblem,
+  });
+  useEffect(() => stopSpeaking, []);
+  useEffect(() => {
+    // A spoken question gets a spoken answer, once the whole reply is there.
+    if (busy || !replyAloud.current) return;
+    const last = messages.at(-1);
+    if (last?.role !== "assistant") return;
+    replyAloud.current = false;
+    if (aloud === "on" && status === "ready") speak(textOf(last));
+  }, [busy, status, messages, aloud]);
+
+  function send(text: string, spoken = false) {
     if (!text.trim() || busy) return;
     clearError();
+    stopSpeaking();
+    setVoiceProblem("");
     setDraft("");
-    void sendMessage({ text });
+    replyAloud.current = spoken;
+    void sendMessage({ text: text.slice(0, 2000) }, { body: { spoken } });
+  }
+
+  function toggleMicrophone() {
+    setVoiceProblem("");
+    if (voice.listening) voice.stop();
+    else voice.start(language);
   }
 
   function submit(event: FormEvent) {
@@ -80,7 +109,7 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
     api("/chat", "DELETE").then(() => setMessages([]), (e) => setResetError(messageOf(e)));
   }
 
-  const problem = resetError || (error && messageOf(error));
+  const problem = voiceProblem || resetError || (error && messageOf(error));
   return (
     <main className="chat">
       <div className="messages">
@@ -111,16 +140,61 @@ function Conversation({ history, profile, onCartChange }: Props & { history: UIM
       <form className="composer" onSubmit={submit}>
         <input
           aria-label="Message Genie"
-          placeholder="Tell Genie what you want to eat"
+          placeholder={voice.listening ? "Listening… speak now" : "Tell Genie what you want to eat"}
           maxLength={2000}
+          readOnly={voice.listening}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <button disabled={busy || !draft.trim()}>Send</button>
+        {canListen() && (
+          <button
+            type="button"
+            className={voice.listening ? "mic on" : "mic quiet"}
+            aria-label={voice.listening ? "Stop listening" : "Speak to Genie"}
+            aria-pressed={voice.listening}
+            disabled={busy}
+            onClick={toggleMicrophone}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+          </button>
+        )}
+        <button disabled={busy || voice.listening || !draft.trim()}>Send</button>
         {messages.length > 0 && <button type="button" className="link" disabled={busy} onClick={startAgain}>New chat</button>}
       </form>
+      {canListen() && (
+        <div className="voice">
+          <label>
+            Speak in
+            <select value={language} disabled={voice.listening} onChange={(e) => setLanguage(e.target.value as VoiceLanguage)}>
+              <option value="en-IN">English</option>
+              <option value="hi-IN">हिन्दी / Hinglish</option>
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={aloud === "on"}
+              onChange={(e) => {
+                if (!e.target.checked) stopSpeaking();
+                setAloud(e.target.checked ? "on" : "off");
+              }}
+            />
+            Read answers aloud
+          </label>
+          <span>Orders always need a tap.</span>
+        </div>
+      )}
     </main>
   );
+}
+
+/** A choice remembered in this browser. */
+function useSaved<T extends string>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => (localStorage.getItem(key) as T | null) ?? initial);
+  return [value, (next: T) => { localStorage.setItem(key, next); setValue(next); }] as const;
 }
 
 interface MessageProps {

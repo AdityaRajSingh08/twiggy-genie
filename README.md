@@ -52,6 +52,8 @@ The model never decides alone that an order may be placed. Code in `server/src/g
 
 Genie also knows the user's usual: the basket they have ordered most often. "Order my usual" or "mera usual mangwa do" puts it in the cart at today's prices. Diet, allergy and budget rules are checked again, and Genie still previews and waits for a yes.
 
+You can also talk to Genie. The microphone button uses the browser's own speech recognition, in English or Hindi, and Genie reads its answer aloud. Speech can be misheard, so a spoken yes never places an order: the server withholds `place_order` and makes a new preview, and the user taps "Yes, place the order". The microphone appears only in browsers that support it, mainly Chrome, Edge and Safari. Chrome sends the audio to Google to turn it into text.
+
 The website shows every tool call, the live cart, and order status pushed by the server.
 
 ## Get a test token
@@ -179,6 +181,7 @@ How to read this:
 | M6 Evals | Built, tested, and run on all 40 sample orders; results above |
 | Deployment | Live on Render and Neon. `npm run smoke` passes on the live site, and a real order was placed and cancelled through Genie |
 | G2 "Your usual" memory | Built and tested; tried with Gemini in English and Hinglish |
-| Bonus | Hinglish works in chat but is not fully tested. Voice, time-of-day ideas and group orders not started |
+| Bonus: voice | Built; tested with simulated speech in a browser and with Gemini in English and Hindi. Not yet tried with a real microphone |
+| Bonus: other | Hinglish works in chat but is not fully tested. Time-of-day ideas and group orders not started |
 
 The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).

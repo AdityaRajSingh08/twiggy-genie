@@ -24,8 +24,8 @@ async function start(steps: Step[], delay = 0) {
   const headers = { Authorization: bearer(token), "Content-Type": "application/json" };
   return {
     seen, url, token, headers,
-    say: async (text: string) => {
-      const res = await fetch(`${url}/api/chat`, { method: "POST", headers, body: JSON.stringify({ text }) });
+    say: async (text: string, spoken?: boolean) => {
+      const res = await fetch(`${url}/api/chat`, { method: "POST", headers, body: JSON.stringify({ text, spoken }) });
       return { status: res.status, body: await res.text() };
     },
     history: async (): Promise<any[]> => (await fetch(`${url}/api/chat`, { headers })).json(),
@@ -339,4 +339,39 @@ describe("the language Genie answers in", () => {
     await c.say("make it two");
     expect(c.seen[0]!.prompt).toContain("Write this reply in English");
   });
+});
+
+describe("voice", () => {
+  it("never orders on a spoken yes, but a tap still works after a new preview", async () => {
+    const steps: Step[] = [add, preview, ask];
+    const c = await start(steps);
+    await c.say("a mysore dosa", true);
+    // A model that tries to order anyway: the tool is not there.
+    steps.push({ tool: "place_order", input: c.latestId }, preview, { say: "Please tap Yes, place the order." });
+    await c.say("yes place the order", true);
+    expect(c.seen[3]!.tools).not.toContain("place_order");
+    expect(c.seen[3]!.prompt).toContain("cannot be placed by voice");
+    // The new preview is what brings the button back, so the model has no choice about it.
+    expect(c.seen.map((s) => s.forced)).toEqual([undefined, undefined, undefined, "preview_order", undefined, undefined]);
+    expect(await c.orders()).toEqual([]);
+
+    steps.push({ tool: "place_order", input: async () => {
+      const output = (await c.history()).at(-1).parts.filter((p: any) => p.output?.structuredContent?.confirmation_id).at(-1).output;
+      return { confirmation_id: output.structuredContent.confirmation_id };
+    } }, { say: "Ordered!" });
+    await c.say("Yes, place the order");
+    expect(await c.orders()).toHaveLength(1);
+  });
+
+  it("does not mention voice for typed messages", async () => {
+    const c = await start([{ say: "Hi!" }]);
+    await c.say("hello");
+    expect(c.seen[0]!.prompt).not.toContain("cannot be placed by voice");
+  });
+
+  it.each([
+    ["300 रुपये के अंदर कुछ तीखा", 300],
+    ["₹250 के अन्दर", 250],
+    ["150 रुपए तक मीठा", 150],
+  ])("finds the limit in Hindi speech: %s", (text, limit) => expect(limitIn(text)).toBe(limit));
 });
