@@ -6,7 +6,8 @@ import { sentencesOf, speakable } from "./speakable";
 // server. If no natural voice is free, the browser's own voice reads the answer.
 
 const SAMPLE_RATE = 16_000;
-const NATURAL_VOICE_WITHIN_MS = 10_000;
+const NATURAL_VOICE_WITHIN_MS = 5_500;
+const BROWSER_VOICE_WITHIN_MS = 2_500;
 
 export const canListen = () => Boolean(navigator.mediaDevices?.getUserMedia) && "MediaRecorder" in window;
 
@@ -172,8 +173,13 @@ export function stopSpeaking() {
   stopCurrent = () => {};
 }
 
+/** How much of the reply has been said, from 0 to 1. The first call means that the voice has started. */
+type OnProgress = (said: number) => void;
+/** Genie's usual speed, used until the length of the sound is known. */
+const LETTERS_A_SECOND = 14;
+
 /** Reads a reply aloud. Resolves to true when it was heard to the end, and false if it was stopped. */
-export async function speak(reply: string, onStart: () => void): Promise<boolean> {
+export async function speak(reply: string, onProgress: OnProgress): Promise<boolean> {
   stopSpeaking();
   let stopped = false;
   const abort = new AbortController();
@@ -181,21 +187,80 @@ export async function speak(reply: string, onStart: () => void): Promise<boolean
     stopped = true;
     abort.abort();
   };
+  const text = speakable(reply).slice(0, 600);
   const timer = setTimeout(() => abort.abort(), NATURAL_VOICE_WITHIN_MS);
-  let clip: AudioBuffer | null = null;
   try {
-    const res = await fetch("/api/speak", {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
-      body: JSON.stringify({ text: speakable(reply).slice(0, 600) }),
-    });
-    if (res.status === 200) clip = await audio().decodeAudioData(await res.arrayBuffer());
+    if (audio().state === "running") {
+      const res = await fetch("/api/speak", {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal, body: JSON.stringify({ text }),
+      });
+      const reader = res.status === 200 ? res.body?.getReader() : undefined;
+      const first = await reader?.read();
+      clearTimeout(timer);
+      if (stopped) return false;
+      if (reader && first?.value) {
+        const rate = Number(/rate=(\d+)/.exec(res.headers.get("Content-Type") ?? "")?.[1] ?? 24_000);
+        return await playLive(first.value, reader, rate, text.length / LETTERS_A_SECOND, abort, onProgress);
+      }
+    }
   } catch {
     // Too slow or offline. The browser's voice takes over.
   }
   clearTimeout(timer);
-  if (stopped) return false;
-  onStart();
-  return clip ? playClip(clip) : browserVoice(reply);
+  return stopped ? false : browserVoice(reply, onProgress);
+}
+
+/** Plays sound while it is still arriving. */
+function playLive(first: Uint8Array, reader: ReadableStreamDefaultReader<Uint8Array>, rate: number, guess: number, abort: AbortController, onProgress: OnProgress): Promise<boolean> {
+  const sound = audio();
+  const out = sound.createGain();
+  out.connect(sound.destination);
+  const unwatch = watchLevel(out, () => {});
+  const startsAt = sound.currentTime + 0.1;
+  let endsAt = startsAt;
+  let complete = false;
+  let halfSample: number[] = [];
+
+  function add(bytes: Uint8Array) {
+    const whole = Uint8Array.from([...halfSample, ...bytes]);
+    const count = Math.floor(whole.length / 2);
+    halfSample = [...whole.subarray(count * 2)];
+    if (!count) return;
+    const view = new DataView(whole.buffer);
+    const buffer = sound.createBuffer(1, count, rate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < count; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
+    const source = sound.createBufferSource();
+    source.buffer = buffer;
+    source.connect(out);
+    endsAt = Math.max(endsAt, sound.currentTime + 0.03); // After a gap in the network, carry on from now.
+    source.start(endsAt);
+    endsAt += buffer.duration;
+  }
+  async function receive() {
+    add(first);
+    for (let next = await reader.read(); !next.done; next = await reader.read()) add(next.value);
+  }
+  void receive().catch(() => {}).finally(() => { complete = true; });
+
+  return new Promise((resolve) => {
+    const finish = (whole: boolean) => {
+      clearInterval(timer);
+      unwatch();
+      out.disconnect();
+      resolve(whole);
+    };
+    const timer = setInterval(() => {
+      const now = sound.currentTime;
+      if (complete && now >= endsAt) return finish(true);
+      const length = complete ? endsAt - startsAt : Math.max(guess, endsAt - startsAt);
+      if (now >= startsAt) onProgress(Math.min(1, (now - startsAt) / length));
+    }, 60);
+    stopCurrent = () => {
+      abort.abort();
+      finish(false);
+    };
+  });
 }
 
 export const GREETING = "Haan, bolo! Kya khaoge?";
@@ -215,7 +280,7 @@ export async function greet(): Promise<boolean> {
     return null;
   });
   if (stopped) return false;
-  return clip ? playClip(clip) : browserVoice(GREETING);
+  return clip ? playClip(clip) : browserVoice(GREETING, () => {});
 }
 
 function playClip(clip: AudioBuffer): Promise<boolean> {
@@ -237,7 +302,7 @@ function playClip(clip: AudioBuffer): Promise<boolean> {
   });
 }
 
-function browserVoice(reply: string): Promise<boolean> {
+function browserVoice(reply: string, onProgress: OnProgress): Promise<boolean> {
   if (!("speechSynthesis" in window)) return Promise.resolve(true);
   const language = /\p{Script=Devanagari}/u.test(reply) ? "hi-IN" : "en-IN";
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace("_", "-") === language);
@@ -253,16 +318,23 @@ function browserVoice(reply: string): Promise<boolean> {
   const last = lines.at(-1);
   if (!last) return Promise.resolve(true);
   return new Promise((resolve) => {
-    stopCurrent = () => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const finish = (whole: boolean) => {
+      clearInterval(timer);
+      clearTimeout(silent);
       speechSynthesis.cancel();
       showLevel(0);
-      resolve(false);
+      resolve(whole);
     };
-    showLevel(0.4);
-    last.onend = last.onerror = () => {
-      showLevel(0);
-      resolve(true);
+    const silent = setTimeout(() => finish(true), BROWSER_VOICE_WITHIN_MS); // No voice at all: the text is enough.
+    stopCurrent = () => finish(false);
+    lines[0]!.onstart = () => {
+      clearTimeout(silent);
+      showLevel(0.4);
+      const startedAt = performance.now();
+      timer = setInterval(() => onProgress(Math.min(1, ((performance.now() - startedAt) / 1000) * LETTERS_A_SECOND / reply.length)), 60);
     };
+    last.onend = last.onerror = () => finish(true);
     for (const line of lines) speechSynthesis.speak(line);
   });
 }

@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { toNodeHandler } from "@modelcontextprotocol/node";
@@ -169,9 +171,11 @@ export function createApp(db: Db, config: AppConfig, model: LanguageModel | null
   });
   app.post("/api/speak", session, perMinute(config.CHAT_RATE_LIMIT, byUser), async (req, res) => {
     const { text } = speakInput.parse(req.body);
-    const audio = await speaker?.(text);
-    if (audio) res.type("audio/wav").send(audio);
-    else res.status(204).end(); // The browser then uses its own voice.
+    const speech = await speaker?.(text);
+    if (!speech) return void res.status(204).end(); // The browser then uses its own voice.
+    res.set({ "Content-Type": `audio/L16;rate=${speech.rate}`, "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
+    // If the user interrupts or Google stops midway, what was sent so far is all there is.
+    await pipeline(Readable.from(speech.sound), res).catch(() => {});
   });
 
   // One MCP token per user: creating a new one cancels the old one.

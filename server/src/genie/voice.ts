@@ -30,17 +30,25 @@ export async function transcribe(model: LanguageModel, wav: Uint8Array): Promise
   }
 }
 
+export interface Speech {
+  /** Samples a second. The sound is 16-bit, one channel. */
+  rate: number;
+  sound: AsyncIterable<Buffer>;
+}
 /** Speaks a text. Null if no natural voice is free now, and the browser should use its own. */
-export type Speaker = (text: string) => Promise<Buffer | null>;
+export type Speaker = (text: string) => Promise<Speech | null>;
 
 const VOICE = "Puck";
 const STYLE = "Say this the way a warm, playful young Indian friend talks: relaxed, smiling, natural pace, never like an announcement";
 /** These models read the style aloud as if it were part of the reply, so they get only the reply. */
 const READS_STYLE_ALOUD = /^gemini-3\.8-/;
-const SPEAK_WITHIN_MS = 9_000;
+const MODEL_STARTS_WITHIN_MS = 3_000;
+const ALL_WITHIN_MS = 5_000;
+const LONGEST_MS = 60_000;
 const MINUTE = 60_000;
 
 /**
+ * The sound is passed on while it is still being made, so Genie starts within about two seconds.
  * The free tier allows only a few clips a day for each speech model, so several models take turns.
  * They share one voice, so the change is hard to notice.
  */
@@ -49,16 +57,23 @@ export function createSpeaker(config: Pick<Config, "GEMINI_API_KEY" | "VOICE_MOD
   const models = config.VOICE_MODEL.split(",").map((name) => name.trim()).filter(Boolean);
   if (!key || !models.length) return null;
   const restingUntil = new Map<string, number>();
+  const rest = (model: string, minutes: number, reason: string) => {
+    restingUntil.set(model, Date.now() + minutes * MINUTE);
+    console.warn(`${model} has no voice for ${minutes === 1 ? "a minute" : "an hour"}: ${reason}`);
+  };
 
   return async (text) => {
-    const deadline = AbortSignal.timeout(SPEAK_WITHIN_MS);
+    const startedAt = Date.now();
     for (const model of models) {
-      if ((restingUntil.get(model) ?? 0) > Date.now() || deadline.aborted) continue;
+      const left = ALL_WITHIN_MS - (Date.now() - startedAt);
+      if (left < 500 || (restingUntil.get(model) ?? 0) > Date.now()) continue;
+      const slow = new AbortController();
+      const timer = setTimeout(() => slow.abort(), Math.min(left, MODEL_STARTS_WITHIN_MS));
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
           method: "POST",
           headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-          signal: deadline,
+          signal: AbortSignal.any([slow.signal, AbortSignal.timeout(LONGEST_MS)]),
           body: JSON.stringify({
             contents: [{ parts: [{ text: READS_STYLE_ALOUD.test(model) ? text : `${STYLE}: ${text}` }] }],
             generationConfig: {
@@ -67,36 +82,55 @@ export function createSpeaker(config: Pick<Config, "GEMINI_API_KEY" | "VOICE_MOD
             },
           }),
         });
-        const body: any = await res.json();
-        const audio = body.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)?.inlineData;
-        if (audio) return toWav(Buffer.from(audio.data, "base64"), audio.mimeType);
-        const wholeDay = JSON.stringify(body.error?.details ?? "").includes("PerDay");
-        restingUntil.set(model, Date.now() + (wholeDay ? 60 : 1) * MINUTE);
-        console.warn(`${model} has no voice for ${wholeDay ? "an hour" : "a minute"}: status ${res.status}`);
-      } catch {
-        if (!deadline.aborted) restingUntil.set(model, Date.now() + MINUTE);
+        if (!res.ok || !res.body) {
+          rest(model, (await res.text()).includes("PerDay") ? 60 : 1, `status ${res.status}`);
+          continue;
+        }
+        const pieces = soundIn(res.body);
+        const first = await pieces.next();
+        if (first.done) rest(model, 1, "it sent no sound");
+        else return { rate: first.value.rate, sound: startingWith(first.value.samples, pieces) };
+      } catch (error) {
+        rest(model, 1, slow.signal.aborted ? "too slow to start" : error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+      } finally {
+        clearTimeout(timer);
       }
     }
     return null;
   };
 }
 
-/** Some models return bare samples, which browsers cannot play without a header. */
-export function toWav(audio: Buffer, mimeType: string): Buffer {
-  if (audio.subarray(0, 4).toString("latin1") === "RIFF") return audio;
-  const rate = Number(/rate=(\d+)/.exec(mimeType)?.[1] ?? 24_000);
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + audio.length, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
-  header.writeUInt16LE(1, 22); // One channel
-  header.writeUInt32LE(rate, 24);
-  header.writeUInt32LE(rate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(audio.length, 40);
-  return Buffer.concat([header, audio]);
+interface Piece { rate: number; samples: Buffer }
+
+/** The pieces of sound in Google's event stream. */
+export async function* soundIn(body: AsyncIterable<Uint8Array>): AsyncGenerator<Piece> {
+  const decoder = new TextDecoder();
+  let text = "";
+  for await (const bytes of body) {
+    text += decoder.decode(bytes, { stream: true });
+    const lines = text.split(/\r?\n/);
+    text = lines.pop()!;
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const event: any = JSON.parse(line.slice(5));
+      for (const { inlineData } of event.candidates?.[0]?.content?.parts ?? []) {
+        if (!inlineData?.data) continue;
+        const sound = Buffer.from(inlineData.data, "base64");
+        const isFile = sound.subarray(0, 4).toString("latin1") === "RIFF";
+        yield {
+          rate: isFile ? sound.readUInt32LE(24) : Number(/rate=(\d+)/.exec(inlineData.mimeType ?? "")?.[1] ?? 24_000),
+          samples: isFile ? sound.subarray(44) : sound,
+        };
+      }
+    }
+  }
+}
+
+async function* startingWith(first: Buffer, others: AsyncGenerator<Piece>): AsyncGenerator<Buffer> {
+  try {
+    yield first;
+    for await (const { samples } of others) yield samples;
+  } finally {
+    await others.return(undefined); // Stops Google's stream too, if the user interrupts.
+  }
 }

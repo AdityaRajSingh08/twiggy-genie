@@ -8,6 +8,7 @@ import { FoodArt } from "./FoodArt";
 import { Genie, type Mood } from "./Genie";
 import { findMe } from "./places";
 import { picksIn } from "./picks";
+import { saidSoFar } from "./speakable";
 import { resultOf, ToolTraces } from "./ToolTrace";
 import { canListen, chime, greet, GREETING, listen, problemOf, speak, stopSpeaking, type Listening, type Recording } from "./voice";
 import { canWake, waitForWakeWord } from "./wake";
@@ -58,6 +59,9 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   const [resetError, setResetError] = useState("");
   const [usual, setUsual] = useState<Usual | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  /** How much of a spoken reply has been said. Its words appear as Genie says them. */
+  const [said, setSaid] = useState(1);
+  const newFrom = useRef(0);
   const busy = status === "submitted" || status === "streaming";
 
   // The cart is read again each time a tool finishes, so the ticket follows Genie's work.
@@ -68,7 +72,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   useEffect(() => {
     // The braces matter: newer browsers return a promise here, which React would treat as a cleanup function.
     end.current?.scrollIntoView({ block: "end" });
-  }, [messages, status]);
+  }, [messages, status, said]);
 
   const empty = messages.length === 0;
   useEffect(() => {
@@ -100,6 +104,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     // A spoken question gets a spoken answer, once the whole reply is there.
     if (busy || !spokenTurn.current) return;
     const last = messages.at(-1);
+    if (status === "error" || !aloud) setSaid(1);
     if (last?.role !== "assistant") return;
     spokenTurn.current = false;
     if (status !== "ready") return;
@@ -107,7 +112,11 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     const carryOn = () => handsFree && !ordered && void startListening(true);
     if (!aloud) return void carryOn();
     setVoice("preparing");
-    void speak(textOf(last), () => setVoice("speaking")).then((whole) => {
+    void speak(textOf(last), (part) => {
+      setVoice("speaking");
+      setSaid(part);
+    }).then((whole) => {
+      setSaid(1);
       setVoice((now) => (now === "speaking" || now === "preparing" ? "off" : now));
       if (whole) carryOn();
     });
@@ -188,12 +197,16 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     setVoiceProblem("");
     setDraft("");
     spokenTurn.current = lastWasSpoken.current = spoken;
+    newFrom.current = messages.length;
+    setSaid(spoken && aloud ? 0 : 1);
     void sendMessage({ text: text.slice(0, 2000) }, { body: { spoken } });
   }
 
   function tryAgain() {
     clearError();
     spokenTurn.current = lastWasSpoken.current;
+    newFrom.current = messages.findLastIndex((m) => m.role === "user");
+    setSaid(lastWasSpoken.current && aloud ? 0 : 1);
     void regenerate({ body: { spoken: lastWasSpoken.current } });
   }
 
@@ -282,7 +295,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
           </div>
         )}
         {messages.map((message, i) => (
-          <Message key={message.id} message={message} latest={i === messages.length - 1} busy={busy} onReply={send} />
+          <Message key={message.id} message={message} latest={i === messages.length - 1} said={i > newFrom.current ? said : 1} busy={busy} onReply={send} />
         ))}
         {problem && <p role="alert" className="error">{problem}</p>}
         {error && !busy && <button className="quiet again" onClick={tryAgain}>Try again</button>}
@@ -339,18 +352,19 @@ function useSaved(key: string, initial: boolean) {
 interface MessageProps {
   message: UIMessage;
   latest: boolean;
+  said: number;
   busy: boolean;
   onReply: (text: string) => void;
 }
 
 const MARK = { veg: "Vegetarian", egg: "Contains egg", nonveg: "Non-vegetarian" };
 
-function Message({ message, latest, busy, onReply }: MessageProps) {
+function Message({ message, latest, said, busy, onReply }: MessageProps) {
   if (message.role === "user") return <div className="message user">{textOf(message)}</div>;
 
   const tools = message.parts.filter(isToolUIPart);
   const text = textOf(message);
-  const awaiting = latest && !busy;
+  const awaiting = latest && !busy && said > 0; // The buttons come with the voice, not before it.
   const placed = tools.map((p) => (getToolName(p) === "place_order" ? resultOf(p)?.order : null)).find(Boolean);
   const lastCheckout = tools.filter((p) => ["preview_order", "place_order"].includes(getToolName(p)) && resultOf(p)).at(-1);
   const checkout = awaiting && lastCheckout ? resultOf(lastCheckout) : null;
@@ -360,7 +374,7 @@ function Message({ message, latest, busy, onReply }: MessageProps) {
   return (
     <div className="message genie">
       <ToolTraces parts={tools} busy={latest && busy} />
-      {text && <div className="bubble"><RichText text={text} /></div>}
+      {text && said > 0 && <div className="bubble"><RichText text={saidSoFar(text, said)} /></div>}
       {picks.length > 0 && (
         <div className="picks">
           {picks.map((dish) => (

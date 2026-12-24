@@ -189,6 +189,7 @@ Only the columns that explain a decision are shown. The full schema is in [serve
 | Genie offers choices for a bare "desserts" | In the same test it put the first dessert in the cart, and the user did not want it. With a taste, limit or dish it still picks one at once | One more step for vague requests |
 | The browser finds the user's city from a short built-in list | No maps key, and the location is not sent to a third party. Outside the six cities in the dataset the site names the place, says there are no restaurants there, and picks the closest city | Only larger places have a name |
 | "Hello Genie" is spotted by the browser's speech service, and Gemini hears the request itself | Waiting costs no Gemini requests, and the request is understood as well as after a tap | Off until the user turns it on, because in Chrome the microphone sound goes to Google while it waits. Not on phones |
+| His voice is streamed while Google is still making it, and the words appear as he says them | He starts about 1.5 seconds after the reply is ready, where a whole clip took up to 10 | The words follow an estimated speed until the full length is known |
 | Dish cards come only from tool results | A dish the model makes up gets no card to tap | A reply that rounds a price shows no card |
 | The yes check uses a word list | Predictable and testable in English, Hindi and Hinglish | An unusual yes means the user is asked once more. |
 | Chat history stays on the server | A browser cannot fake an earlier preview | One conversation per user |

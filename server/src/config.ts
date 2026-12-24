@@ -11,7 +11,7 @@ const schema = z.object({
   /** Gemini speech models that take turns, because the free tier allows few clips a day for each. */
   VOICE_MODEL: z
     .string()
-    .default("gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts"),
+    .default("gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview"),
   GEMINI_API_KEY: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
 });

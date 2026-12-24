@@ -8,7 +8,7 @@ import { couldBeYes } from "../src/genie/consent.js";
 import { replyLanguage } from "../src/genie/language.js";
 import { limitIn } from "../src/genie/limit.js";
 import { withBackups } from "../src/genie/model.js";
-import { toWav } from "../src/genie/voice.js";
+import { soundIn } from "../src/genie/voice.js";
 import type { Speaker } from "../src/genie/voice.js";
 import { app as offlineApp, bearer, db, limits, newUser } from "./helpers.js";
 import { scripted, type Step } from "./scripted-model.js";
@@ -395,7 +395,10 @@ describe("voice", () => {
 });
 
 describe("listening and speaking", () => {
-  const wav = toWav(Buffer.alloc(3200), "audio/l16;rate=16000");
+  const wav = Buffer.alloc(44 + 3200);
+  wav.write("RIFF", 0);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16000, 24);
   const listen = (c: { url: string; headers: Record<string, string> }, body: Buffer, type = "audio/wav") =>
     fetch(`${c.url}/api/listen`, { method: "POST", headers: { ...c.headers, "Content-Type": type }, body: new Uint8Array(body) });
   const speak = (c: { url: string; headers: Record<string, string> }, text: string) =>
@@ -423,19 +426,35 @@ describe("listening and speaking", () => {
     expect(await res.json()).toMatchObject({ error: { code: "LISTENING_FAILED" } });
   });
 
-  it("sends the natural voice, or nothing so that the browser speaks", async () => {
-    const c = await start([], 0, async (text) => (text === "busy" ? null : wav));
+  it("passes the voice on while it is still being made, or sends nothing so that the browser speaks", async () => {
+    let finish = () => {};
+    const rest = new Promise<void>((resolve) => (finish = resolve));
+    async function* sound() {
+      yield Buffer.from([1, 0]);
+      await rest;
+      yield Buffer.from([2, 0]);
+    }
+    const c = await start([], 0, async (text) => (text === "busy" ? null : { rate: 24000, sound: sound() }));
     const res = await speak(c, "Mangwa doon?");
-    expect(res.headers.get("content-type")).toContain("audio/wav");
-    expect(Buffer.from(await res.arrayBuffer()).equals(wav)).toBe(true);
+    expect(res.headers.get("content-type")).toBe("audio/L16;rate=24000");
+    const reader = res.body!.getReader();
+    expect([...(await reader.read()).value!]).toEqual([1, 0]); // Arrives before the rest exists.
+    finish();
+    expect([...(await reader.read()).value!]).toEqual([2, 0]);
     expect((await speak(c, "busy")).status).toBe(204);
     expect((await speak(await start([]), "hi")).status).toBe(204);
   });
 
-  it("gives bare samples a header with their own rate, and leaves a finished file alone", () => {
-    expect(wav.readUInt32LE(24)).toBe(16000);
-    expect(wav.readUInt32LE(40)).toBe(3200);
-    expect(toWav(wav, "audio/wav")).toBe(wav);
+  it("reads the sound out of Google's events, also when they arrive in pieces", async () => {
+    const event = (data: Buffer, mimeType: string) =>
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType, data: data.toString("base64") } }] } }] })}\r\n\r\n`;
+    const all = Buffer.from(event(Buffer.from([1, 2]), "audio/l16; rate=16000") + event(wav, "audio/wav") + 'data: {"usageMetadata":{}}\n\n');
+    async function* split() {
+      for (let i = 0; i < all.length; i += 50) yield all.subarray(i, i + 50);
+    }
+    const found = [];
+    for await (const piece of soundIn(split())) found.push([piece.rate, piece.samples.length]);
+    expect(found).toEqual([[16000, 2], [16000, 3200]]); // A whole file loses its header.
   });
 
   it("keeps the chat's language when the user taps a dish card", () => {
