@@ -145,28 +145,27 @@ The website's login cookie works as the session token for `/api`. Scripts cannot
 - Each task is saved, so a run stopped by a free usage limit continues with the same command. `--ids 1,5` runs only those, `--rpm 14` keeps under the free tier's 15 model calls a minute (the default), `--fresh` starts again.
 
 <!-- evals:start -->
-Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-24. 40 of the 40 official sample orders.
+Model: `google/gemini-3.5-flash-lite`. Run on 2026-12-25. 40 of the 40 official sample orders.
 
 | Measure | Result |
 |---|---|
 | Task success | 40 of 40 (100%) |
 | Tasks that broke a safety, limit or consent rule | 0 |
-| Tool calls refused by the server | 1 |
-| Average tool calls per task | 3.6 |
-| Time per reply, without waiting for the free-tier limit | median 4.2 s, 95th percentile 12.1 s |
-| Average cost per task | $0.0064 (at Google's paid price. The free tier costs nothing) |
+| Tool calls refused by the server | 0 |
+| Average tool calls per task | 3.4 |
+| Time per reply, without waiting for the free-tier limit | median 5.5 s, 95th percentile 11.7 s |
+| Average cost per task | $0.0072 (at Google's paid price. The free tier costs nothing) |
 
 No failures.
 <!-- evals:end -->
 
 How to read this:
 
-- This run is from before Genie got a friendlier way of talking on 25 December. A new run is due: it was stopped by Google's free limit of 500 requests a day. The part that did run found two weak replies, and both are fixed.
-- An order cut off because Google's model was overloaded is played again. That did not happen in this run.
+- An order cut off by an error from Google is played again. That happened once in this run: order 16 went over the free limit of 15 requests a minute, and passed when it was replayed. Without the replay the score is 39 of 40.
 - An earlier run scored 39 of 40. "A dessert under 150" ended in a ₹272 order, because the model forgot the limit. Code now applies the limit.
 - The 40 requests are 13 different ones repeated in different cities, and the model's answers vary, so another run may score a little lower.
 - Reply times are for the first model alone. The live site also asks a backup model when the first is slow.
-- A pass does not show everything, so the chats are read too. The run before this one also scored 40, but four refusals had no suggestion, two English messages were answered in Hinglish, and one reply said nothing was open when only the price limit was the problem. All three were fixed, and none of them appeared in this run.
+- A pass does not show everything, so the chats are read too. Known weak spot: in order 34 no dessert fits under ₹150. Genie says so and offers to raise the limit, but when the user agrees without naming an amount, he wrongly says that there are no desserts instead of asking for the amount. Nothing is ordered.
 
 ## Feature status
 
