@@ -80,9 +80,27 @@ code { font: 0.82em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 /* Genie rises from his lamp when he is called. Everything starts at the tip of the spout. */
 .lamp-scene {
   position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; cursor: pointer;
-  background: radial-gradient(circle at 50% 42%, #a3204f 0, #5b0f31 38%, #2a0616 78%); animation: fade-in 0.25s ease-out;
 }
-.lamp-scene.leaving { opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+.lamp-scene.fades-in { animation: fade-in 0.25s ease-out; }
+.lamp-scene.asleep { cursor: default; }
+.night { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, #a3204f 0, #5b0f31 38%, #2a0616 78%); }
+/* Everything but Genie fades while he flies to his place in the chat. */
+.lamp-scene.leaving { pointer-events: none; }
+.leaving .night, .leaving .lamp, .leaving .lamp-words { opacity: 0; transition: opacity 0.5s; }
+.leaving .star { display: none; }
+.genie-button.away { visibility: hidden; }
+.lamp-message {
+  position: absolute; bottom: 39%; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 6px; width: min(430px, 90vw); padding: 22px 22px 14px;
+  background: var(--surface); border-radius: 28px; text-align: center;
+}
+.lamp-message::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -14px; border: 14px solid transparent; border-top-color: var(--surface); }
+.lamp-message h2 { font-size: clamp(1.5rem, 6vw, 2rem); text-wrap: balance; }
+.lamp-message .link, .lamp-message .link:hover:not(:disabled) { min-height: 44px; color: var(--rani-deep); }
+.lamp-message small { font-size: 0.8rem; line-height: 1.35; }
+.lamp-button, .lamp-button:hover:not(:disabled) { position: absolute; inset: 64% 0 0; min-height: 0; background: none; border: 0; border-radius: 40px; }
+.lamp-button:active:not(:disabled) { transform: none; }
+.lamp-button:focus-visible { outline-color: #ffd76a; }
+.lamp-words { position: relative; }
 .lamp-stage { position: relative; width: min(360px, 86vw, 58dvh); aspect-ratio: 360 / 440; }
 .lamp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .lamp .gold { fill: #ffc12e; }
@@ -93,12 +111,14 @@ code { font: 0.82em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .lamp .trail { fill: #b51253; transform-origin: 64px 324px; animation: pour 0.8s 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
 .lamp .puff { fill: #ec2f78; opacity: 0; animation: puff 0.95s ease-out both; }
 .lamp-body { transform-origin: 180px 432px; animation: rattle 0.5s ease-in-out; }
+.asleep .lamp-body { animation: stir 3.6s 1s ease-in-out infinite; }
 .risen { position: absolute; left: 24%; top: 0; width: 60%; transform-origin: -10% 122%; animation: rise 0.95s 0.35s cubic-bezier(0.2, 1.1, 0.35, 1.12) both; }
 .risen .ring { display: none; }
 .star { position: absolute; width: 18px; height: 18px; background: #ffd76a; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: twinkle 1.5s ease-in-out infinite both; }
 .lamp-words { min-height: 1.3em; color: #ffd76a; font: 800 clamp(2rem, 8vw, 3.6rem) / 1.2 var(--display); text-align: center; text-wrap: balance; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes rattle { 20%, 60% { transform: rotate(-5deg); } 40%, 80% { transform: rotate(5deg); } }
+@keyframes stir { 0%, 78%, 100% { transform: none; } 84%, 92% { transform: rotate(-3deg); } 88%, 96% { transform: rotate(3deg); } }
 @keyframes puff { 0% { opacity: 0; transform: none; } 25% { opacity: 0.9; } 100% { opacity: 0; transform: translate(70px, -210px); } }
 @keyframes pour { from { opacity: 0; transform: scale(0); } }
 @keyframes rise { from { opacity: 0; transform: scale(0.04) rotate(-24deg); } 40% { opacity: 1; } }
@@ -465,6 +485,9 @@ h3 { margin: 6px 0 -8px; font-family: var(--display); font-size: 1.15rem; line-h
   .bar { padding-block: 2px; }
   .messages { padding-block: 16px 10px; }
   .welcome .genie-button { width: 72px; }
+  .lamp-message { gap: 0; padding: 12px 18px 4px; }
+  .lamp-message p:first-child, .lamp-message small { display: none; }
+  .lamp-message h2 { font-size: 1.3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

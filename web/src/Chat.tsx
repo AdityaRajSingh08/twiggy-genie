@@ -6,7 +6,7 @@ import { OrderCard } from "./OrderCard";
 import { RichText } from "./RichText";
 import { FoodArt } from "./FoodArt";
 import { Genie, type Mood } from "./Genie";
-import { Lamp } from "./Lamp";
+import { FLIGHT_MS, Lamp } from "./Lamp";
 import { findMe } from "./places";
 import { picksIn } from "./picks";
 import { saidSoFar } from "./speakable";
@@ -31,8 +31,8 @@ interface Usual { times_ordered: number; restaurant: { name: string }; items: { 
 const LAMP_MS = 2_400;
 /** Genie is out of the lamp after this long, and can speak. */
 const RISEN_MS = 1_100;
-/** The first tap after opening the site plays the scene too. Later taps listen at once. */
-let lampShown = false;
+/** Genie sleeps in his lamp each time the site is opened, until he is woken. */
+let wokenBefore = false;
 
 const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
 
@@ -136,6 +136,10 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     });
   }, [busy, status, messages]);
 
+  /** Without a microphone nobody can call him, so then he is awake from the start. */
+  const [asleep, setAsleep] = useState(() => !wokenBefore && canListen());
+  const [canCall, setCanCall] = useState(canWake);
+  useEffect(() => { wokenBefore ||= !asleep; }, [asleep]);
   /** When Genie started to rise from his lamp, or null. */
   const [lamp, setLamp] = useState<number | null>(null);
   const [lampLeaves, setLampLeaves] = useState(false);
@@ -143,7 +147,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     // The scene stays while he greets, and leaves once he listens.
     if (lamp === null || voice === "greeting") return;
     const wait = Math.max(300, lamp + LAMP_MS + (voice === "off" ? 1_500 : 0) - Date.now());
-    const timers = [setTimeout(setLampLeaves, wait, true), setTimeout(closeLamp, wait + 350)];
+    const timers = [setTimeout(setLampLeaves, wait, true), setTimeout(closeLamp, wait + FLIGHT_MS)];
     return () => timers.forEach(clearTimeout);
   }, [lamp, voice]);
   const closeLamp = useCallback(() => {
@@ -151,7 +155,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     setLampLeaves(false);
   }, []);
 
-  const waiting = wakes && canWake() && inFront && voice === "off" && !busy;
+  const waiting = (wakes || ((asleep || lamp !== null) && canCall)) && canWake() && inFront && voice === "off" && !busy;
   useEffect(() => {
     if (!waiting) return;
     return waitForWakeWord({
@@ -160,7 +164,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
         chime();
         clearTimeout(rising.current); // He was tapped and called at once, so he answers only once.
         rising.current = undefined;
-        lampShown = true;
+        setAsleep(false);
         setLamp(Date.now());
       },
       onRequest: (recording) => void startListening(true, recording),
@@ -169,6 +173,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
       onNeedsClick: setNeedsClick,
       onProblem: (message) => {
         setWakes(false);
+        setCanCall(false);
         setVoiceProblem(message);
       },
     });
@@ -217,18 +222,24 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     else if (voice === "speaking" || voice === "preparing" || voice === "greeting") {
       stopSpeaking();
       void startListening();
-    } else if (voice === "off" && !busy) {
-      if (lampShown) return void startListening();
-      lampShown = true;
-      chime(); // Also turns sound on, which phones allow only during a tap.
-      setLamp(Date.now());
-      rising.current = setTimeout(() => {
-        rising.current = undefined;
-        void answerCall();
-      }, RISEN_MS);
-    }
+    } else if (voice === "off" && !busy) void startListening();
+  }
+  function tapLamp() {
+    chime(); // Also turns sound on, which phones allow only during a tap.
+    setAsleep(false);
+    setLamp(Date.now());
+    rising.current = setTimeout(() => {
+      rising.current = undefined;
+      void answerCall();
+    }, RISEN_MS);
+  }
+  /** For users who would rather type. */
+  function wakeQuietly() {
+    setAsleep(false);
+    setVoiceProblem("");
   }
   function skipLamp() {
+    if (asleep) return wakeQuietly();
     closeLamp();
     const early = rising.current !== undefined;
     clearTimeout(rising.current);
@@ -244,6 +255,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   function send(text: string, spoken = false) {
     if (!text.trim() || busy) return;
     clearError();
+    setAsleep(false);
     if (!spoken) stopVoice();
     stoppedByUser.current = false;
     setVoiceProblem("");
@@ -308,15 +320,30 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     : canListen() ? "Tap me and talk" : "";
   const moment = momentNow();
   const genie = (
-    <button type="button" className="genie-button" disabled={!canListen() || busy || voice === "understanding"} onClick={tapGenie}
+    <button type="button" className={asleep || lamp !== null ? "genie-button away" : "genie-button"} disabled={!canListen() || busy || voice === "understanding"} onClick={tapGenie}
       aria-label={voice === "listening" ? "I have finished speaking" : "Talk to Genie"}>
       <Genie mood={mood} />
     </button>
   );
+  const callable = canWake() && canCall;
+  const wakeUp = (
+    <>
+      <p>Shh… Genie is asleep in his lamp</p>
+      <h2 id="lamp-title">{callable ? <>Say “Hello Genie” to wake him up</> : "Tap the lamp to wake him up"}</h2>
+      <p role="status">
+        {!callable ? voiceProblem
+          : needsClick ? "Click anywhere once first, so that I can hear you."
+          : overheard ? `I heard “${overheard.slice(-40)}”. Try “Hello Genie”.`
+          : "Or tap the lamp."}
+      </p>
+      <button type="button" className="link" onClick={wakeQuietly}>I'll type instead</button>
+      {callable && <small>Your browser's speech service (Google's, in Chrome) listens for “Hello Genie” until he wakes up.</small>}
+    </>
+  );
   return (
     <main className={empty ? "chat fresh" : "chat"}>
-      {lamp !== null && (
-        <Lamp mood={mood} leaving={lampLeaves} words={voice === "off" ? "" : voice === "listening" ? "I'm listening…" : saying}
+      {(asleep || lamp !== null) && (
+        <Lamp asleep={asleep} message={wakeUp} onTap={tapLamp} mood={mood} leaving={lampLeaves} words={asleep || voice === "off" ? "" : voice === "listening" ? "I'm listening…" : saying}
           onSkip={skipLamp} />
       )}
       <div className="messages">

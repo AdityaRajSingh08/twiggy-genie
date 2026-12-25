@@ -5,7 +5,7 @@ Claude Code and I built this project together. I led the ideas, the decisions an
 ## My part
 
 **Ideas**
-- The magic lamp, and Genie's line "Bolo mere aaka!"
+- The magic lamp, Genie's line "Bolo mere aaka!", and the opening where the user wakes him and he flies into the chat
 - Calling him with "Hello Genie" instead of a tap
 - A Genie who sounds like a familiar friend, not a robot
 - His words appearing on screen as he says them
@@ -61,3 +61,4 @@ Claude Code and I built this project together. I led the ideas, the decisions an
 | 26 Dec 2026 | Claude Code drew a magic lamp that Genie rises from on "Hello Genie", and recorded his "Bolo mere aaka!" with Gemini's voice | The recording turned back into text, and the scene played with a simulated call on desktop and phone sizes | My idea: the lamp and the line |
 | 26 Dec 2026 | Claude Code made the lamp play on phones too, on the first tap of each visit | First tap, second tap and skipping, at phone size with a simulated microphone | Asked for it |
 | 26 Dec 2026 | Claude Code made the first tap play the lamp on computers as well | First and second tap at desktop size with a simulated microphone | Noticed that the lamp did not appear |
+| 26 Dec 2026 | Claude Code made Genie sleep in his lamp until the user wakes him, then fly to his place in the chat | Calling, tapping, typing and a blocked microphone, with simulated calls on desktop and phone sizes | My idea: the whole path, from the wake-up message to Genie's place in the chat |
