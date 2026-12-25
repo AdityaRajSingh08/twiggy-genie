@@ -31,8 +31,8 @@ interface Usual { times_ordered: number; restaurant: { name: string }; items: { 
 const LAMP_MS = 2_400;
 /** Genie is out of the lamp after this long, and can speak. */
 const RISEN_MS = 1_100;
-/** Phones cannot wait for "Hello Genie", so there the first tap after opening the site plays the scene. */
-let lampShown = canWake();
+/** The first tap after opening the site plays the scene too. Later taps listen at once. */
+let lampShown = false;
 
 const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
 
@@ -158,6 +158,9 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
       onCalled: () => {
         setOverheard("");
         chime();
+        clearTimeout(rising.current); // He was tapped and called at once, so he answers only once.
+        rising.current = undefined;
+        lampShown = true;
         setLamp(Date.now());
       },
       onRequest: (recording) => void startListening(true, recording),
