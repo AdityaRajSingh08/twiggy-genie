@@ -1,6 +1,6 @@
 # AI usage log
 
-I directed this project and made its product decisions. Claude Code wrote most of the code, tests and documents.
+Claude Code and I built this project together. I led the ideas, the decisions and the testing by real use. Claude Code wrote most of the code, tests and documents.
 
 ## My part
 
