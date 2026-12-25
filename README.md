@@ -45,7 +45,7 @@ Genie is an ordinary MCP client. It has no private access: it uses the same `/mc
 
 The model never decides alone that an order may be placed. Code in `server/src/genie` enforces this:
 
-1. `place_order` is not offered to the model unless the last thing Genie showed was a preview and the reply could be a yes, in English, Hindi or Hinglish.
+1. `place_order` is not offered to the model unless the last thing Genie showed was a preview and the reply could be a yes, in English, Hindi or Hinglish. A choice or a change, such as "ok the first one" or "2 kar do", is not a yes. A yes without a preview on screen always gets a new preview first.
 2. It accepts only the confirmation id from that preview. An id created in the current turn is refused, because the user has not seen it.
 3. The second confirmation above ₹2,000 or the profile budget also has to wait for another message from the user.
 4. The conversation is stored on the server, so a browser cannot fake an earlier preview.
@@ -166,6 +166,14 @@ How to read this:
 - The 40 requests are 13 different ones repeated in different cities, and the model's answers vary, so another run may score a little lower.
 - Reply times are for the first model alone. The live site also asks a backup model when the first is slow.
 - A pass does not show everything, so the chats are read too. In order 34 no dessert fits under ₹150. Genie offered to raise the limit, but when the user agreed without naming an amount, he wrongly said that there are no desserts. He now asks "up to how much?" and understands a bare "200". This was fixed after the run and tried again with Gemini on that order's chat.
+
+### Ordering tasks against the MCP server
+
+`npm run mcp-tasks -- https://twiggy-genie-5ibi.onrender.com` in `server` plays 15 ordering tasks straight against an MCP server, without an AI model: allergen, diet and budget traps, injected restaurant text, closed restaurants, and stale, reused or stolen confirmation ids. The expected answers are worked out from the raw dataset. On 26 December 2026 the live site passed 15 of 15. These are our own tasks, not the official hidden tests.
+
+### Changing an order
+
+The sample orders only say "make it two" to an empty cart, so edits were tried separately with Gemini, in English and Hinglish: more, fewer, swap, remove, and unclear replies. This found four problems, all fixed after the 40-order run: "ek kam kar do" did nothing, "remove the dosa" removed another dish, a swap could lose the quantity, and "ok the first one" was taken as a yes to order.
 
 ## Feature status
 

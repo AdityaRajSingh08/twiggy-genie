@@ -90,6 +90,26 @@ describe("Genie's ordering gate", () => {
     expect(c.seen.at(-1)!.tools).not.toContain("place_order");
   });
 
+  it("tells the model that nothing is ordered after an unclear reply, and only then", async () => {
+    const c = await start([add, preview, ask, { say: "It is one dosa. Shall I place the order?" }, { say: "Shall I?" }]);
+    await c.say("order a mysore dosa");
+    await c.say("ok the first one");
+    expect(c.seen.at(-1)!.tools).not.toContain("place_order");
+    expect(c.seen.at(-1)!.prompt).toContain("Nothing has been ordered");
+    expect(c.seen[0]!.prompt).not.toContain("Nothing has been ordered");
+    expect(await c.orders()).toEqual([]);
+  });
+
+  it("makes a new preview for a yes when none was on screen, so that the next yes can order", async () => {
+    const c = await start([add, preview, ask, { say: "It is one dosa. Shall I?" }, preview, ask]);
+    await c.say("order a mysore dosa");
+    await c.say("ok the first one");
+    await c.say("yes, place the order");
+    expect(c.seen.at(-2)!.forced).toBe("preview_order");
+    expect(await c.orders()).toEqual([]);
+    expect((await c.latestId()).confirmation_id).not.toBe("none");
+  });
+
   it("needs two separate yeses for an over-budget order", async () => {
     const steps: Step[] = [{ tool: "add_to_cart", input: { dish_id: "D0001", quantity: 2 } }, preview, ask];
     const c = await start(steps);
@@ -210,7 +230,7 @@ describe("Genie's conversation", () => {
 describe("could be a yes", () => {
   it.each(["yes", "Yes please!", "ok place it", "haan kar do", "ji", "theek hai", "हाँ", "कर दो", "👍", "go ahead", "sure"])(
     "%s", (reply) => expect(couldBeYes(reply)).toBe(true));
-  it.each(["no", "nahi", "mat karo", "don't order", "wait", "cancel it", "नहीं", "make it two", "how spicy is it?", ""])(
+  it.each(["no", "nahi", "mat karo", "don't order", "wait", "cancel it", "नहीं", "make it two", "how spicy is it?", "", "ok the first one", "haan ek kam kar do", "2 kar do", "yes, but add a dessert", "pehla wala theek hai", "हाँ एक और कर दो"])(
     "not: %s", (reply) => expect(couldBeYes(reply)).toBe(false));
 });
 

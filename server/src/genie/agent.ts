@@ -94,16 +94,17 @@ export async function runGenie(turn: Turn) {
   try {
     const limit = statedLimit([...history, message]);
     const tools = inOrder(gatePlaceOrder(applyLimit((await mcp.tools()) as ToolSet, limit), history, turn.text, turn.spoken));
-    // After a spoken yes the user needs something to tap, so a new preview is made, not left to the model.
-    const needsTap = turn.spoken && shownConfirmationId(history) !== null && couldBeYes(turn.text);
+    // A yes that cannot order yet, because it was spoken or no preview was on screen, always gets a new preview
+    // to answer. Left to the model, it sometimes invented a reason why the order did not go through.
+    const needsPreview = !tools.place_order && cart.items.length > 0 && couldBeYes(turn.text);
     const { stream } = streamText({
       model: turn.model,
-      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language: replyLanguage([...history, message]), spoken: turn.spoken }),
+      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language: replyLanguage([...history, message]), unconfirmed: shownConfirmationId(history) !== null && !tools.place_order, spoken: turn.spoken }),
       messages: await convertToModelMessages([...history.slice(-MAX_HISTORY), message]),
       tools,
       stopWhen: isStepCount(MAX_STEPS),
       prepareStep: ({ stepNumber }) =>
-        needsTap && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "preview_order" } } : undefined,
+        needsPreview && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "preview_order" } } : undefined,
       onError: ({ error }) => {
         // Only the message: the full error object contains the whole conversation.
         console.error("Genie failed:", error instanceof Error ? error.message : "unknown error");

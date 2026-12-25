@@ -4,13 +4,16 @@ const YES =
   /\b(yes|yeah|yep|yup|ya|ok|okay|sure|confirm(ed)?|go ahead|proceed|place|order|do it|book|perfect|great|good|fine|done|please|haa?n?|haanji|ji|theek|thik|sahi|pakka|chalo|bilkul|kar ?(do|de|dijiye)|krdo|mangwa ?(do|lo)|manga ?(do|lo))\b|👍|✅|हाँ|हां|जी|ठीक|कर दो|मंगवा/iu;
 const NO =
   /\b(no|nope|not|don'?t|do not|never|stop|wait|cancel|hold on|later|nahi+n?|nai|mat|ruko?|rehne)\b|नहीं|मत|रुको/iu;
+/** A choice or a change, not a yes: "ok the first one", "haan, ek kam kar do", "2 kar do". */
+const EDIT =
+  /\b(first|second|third|other|another|instead|add|remove|swap|replace|change|make it|less|more|extra|only|double|pehl[aei]|d(oo|u)sr[aei]|teesr[aei]|kam|zyada|jyada|aur|hata ?(do|de|o)?|badal|ek|teen|char|paanch)\b|\d|कम|ज़्यादा|ज्यादा|और|हटा|बदल|पहल|दूसर|तीसर|एक|तीन|चार/iu;
 
 /**
  * Whether a reply could be a yes. This only decides if ordering is possible at all: the model
  * still judges the meaning. A wrong "no" here just means the user is asked once more.
  */
 export function couldBeYes(reply: string): boolean {
-  return YES.test(reply) && !NO.test(reply);
+  return YES.test(reply) && !NO.test(reply) && !EDIT.test(reply);
 }
 
 /**
