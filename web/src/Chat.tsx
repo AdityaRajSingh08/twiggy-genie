@@ -71,8 +71,14 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   useEffect(onCartChange, [finishedTools, onCartChange]);
   useEffect(() => {
     // The braces matter: newer browsers return a promise here, which React would treat as a cleanup function.
-    end.current?.scrollIntoView({ block: "end" });
+    if (messages.length) end.current?.scrollIntoView({ block: "end" });
   }, [messages, status, said]);
+  useEffect(() => {
+    // On a phone the keyboard shrinks the page, which would hide the newest message.
+    const stayAtEnd = () => { if (messages.length) end.current?.scrollIntoView({ block: "end" }); };
+    window.addEventListener("resize", stayAtEnd);
+    return () => window.removeEventListener("resize", stayAtEnd);
+  }, [messages.length]);
 
   const empty = messages.length === 0;
   useEffect(() => {
@@ -310,6 +316,8 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
             aria-label="Message Genie"
             placeholder={voice === "listening" ? "Listening…" : "Or type it here"}
             maxLength={2000}
+            enterKeyHint="send"
+            autoComplete="off"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
@@ -319,7 +327,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
         </form>
         <div className="options">
           {canListen() && <Switch label="Speak replies" on={aloud} onChange={(on) => { if (!on) stopSpeaking(); setAloud(on); }} />}
-          {canListen() && <Switch label="Keep the conversation going" on={handsFree} onChange={setHandsFree} />}
+          {canListen() && <Switch label="Keep the conversation going" short="Keep listening" on={handsFree} onChange={setHandsFree} />}
           {canListen() && canWake() && <Switch label="Wake on &quot;Hello Genie&quot;" on={wakes} onChange={(on) => { setVoiceProblem(""); setWakes(on); }} />}
           {!empty && <button type="button" className="link" disabled={busy} onClick={startAgain}>New chat</button>}
         </div>
@@ -329,8 +337,8 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   );
 }
 
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
-  return <label className="switch"><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
+function Switch({ label, short, on, onChange }: { label: string; short?: string; on: boolean; onChange: (on: boolean) => void }) {
+  return <label className="switch"><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={label} /><span className={short && "long"}>{label}</span>{short && <span className="short">{short}</span>}</label>;
 }
 
 /** Whether this tab is the one on screen. Genie never listens from a hidden tab. */

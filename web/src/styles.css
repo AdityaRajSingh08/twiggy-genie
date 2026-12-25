@@ -294,6 +294,7 @@ h3 { margin: 6px 0 -8px; font-family: var(--display); font-size: 1.15rem; line-h
 .wake-note { padding: 0 14px; color: var(--muted); }
 .fresh .wake-note { color: inherit; }
 .switch { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
+.switch .short { display: none; }
 .switch input { appearance: none; flex: none; width: 36px; min-height: 20px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: var(--field-line); cursor: pointer; transition: background 0.15s; }
 .switch input::after { content: ""; display: block; width: 14px; height: 14px; margin: 3px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 .switch input:checked { background: var(--maroon); }
@@ -378,6 +379,65 @@ h3 { margin: 6px 0 -8px; font-family: var(--display); font-size: 1.15rem; line-h
   .dock .saying { padding-left: 90px; }
   .composer .genie-button { width: 68px; }
   .composer > button:not(.genie-button) { padding: 0 16px; }
+}
+/* Phones: one-hand use, with everything important on the first screen. */
+@media (max-width: 600px) {
+  .app { padding-bottom: env(safe-area-inset-bottom); }
+  .messages, .page { overscroll-behavior: contain; overflow-x: hidden; }
+  button.link, button.link:hover:not(:disabled) { min-height: 44px; }
+  .bar button { min-height: 44px; }
+
+  .welcome { gap: 10px; }
+  .welcome .genie-button { width: min(116px, 17dvh); }
+  .welcome h1 { font-size: 1.9rem; }
+  .starters { gap: 8px; }
+  .starters button { min-height: 44px; padding: 0 16px; font-size: 0.95rem; }
+  .starters .usual { padding: 7px 16px; border-radius: 22px; line-height: 1.3; }
+  /* A row to swipe, with the last picture cut off to show that there is more. */
+  .welcome .cuisines { flex-wrap: nowrap; justify-content: flex-start; width: calc(100% + 28px); margin-inline: -14px; padding: 4px 14px; overflow-x: auto; scrollbar-width: none; }
+  .welcome .cuisines button { flex: none; width: 76px; }
+
+  .dock { gap: 4px; padding-bottom: 6px; }
+  .options { flex-wrap: nowrap; justify-content: space-between; gap: 10px; padding: 0 6px; font-size: 0.86rem; white-space: nowrap; }
+  .options .link { padding: 0 2px; }
+  .switch { gap: 6px; min-height: 44px; }
+  .switch .long { display: none; }
+  .switch .short { display: inline; }
+  .fresh .options { justify-content: center; gap: 20px; }
+
+  .bar { gap: 6px; padding-inline: 12px; }
+  .bar nav { gap: 2px; }
+  /* The big button right below does the same. */
+  .landing .bar button + .start { display: none; }
+
+  /* The form comes first, so the introduction is one line. */
+  .pitch { grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 4px 14px; padding: 12px 20px 20px; }
+  .pitch > .link { grid-column: 1 / -1; justify-self: start; }
+  .pitch .genie-face { width: 64px; }
+  .pitch h1 { font-size: 1.7rem; }
+  .pitch .demo, .pitch > p { display: none; }
+  .auth { grid-template-rows: auto minmax(0, 1fr); }
+  .auth .card { align-content: start; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; }
+
+  .diets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .section { padding: 20px 16px; }
+  .past { padding: 12px; gap: 6px 12px; }
+  .answer button { flex: 1 1 auto; }
+}
+@media (max-width: 360px) {
+  .bar button { padding: 0 7px; font-size: 0.9rem; }
+  .options { gap: 6px; padding: 0 2px; font-size: 0.8rem; }
+  .switch { gap: 5px; }
+}
+@media (max-width: 340px) {
+  .options, .fresh .options { flex-wrap: wrap; gap: 0 10px; }
+}
+/* The keyboard is open, or the phone is on its side: leave the room to the chat. */
+@media (max-height: 500px) and (max-width: 950px) {
+  .options, .wake-note, .dock .saying, .columns .ticket { display: none; }
+  .bar { padding-block: 2px; }
+  .messages { padding-block: 16px 10px; }
+  .welcome .genie-button { width: 72px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
