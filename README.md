@@ -52,7 +52,7 @@ The model never decides alone that an order may be placed. Code in `server/src/g
 
 Genie also knows the user's usual: the basket they have ordered most often. "Order my usual" or "mera usual mangwa do" puts it in the cart at today's prices. Diet, allergy and budget rules are checked again, and Genie still previews and waits for a yes.
 
-You can also talk to Genie: tap the character and speak English, Hindi or a mix. The website waits for a two-second pause, so stopping to think does not cut you off, and sends the recording to Gemini, which writes down the words. Genie answers in a natural voice and then listens again, until you stay quiet. Google's free tier allows only a few natural clips a day, so four speech models take turns and the browser's own voice is the fallback. Recordings go to Google and are not stored by Twiggy. Speech can be misheard, so a spoken yes never places an order: the server withholds `place_order` and makes a new preview, and the user taps "Yes, place the order".
+You can also talk to Genie: tap the character, or turn on **Wake on "Hello Genie"** (computers only, best in Chrome) and call him by name. Speak English, Hindi or a mix. The website waits for a two-second pause, so stopping to think does not cut you off, and sends the recording to Gemini, which writes down the words. Genie answers in a natural voice, his words appear as he says them, and then he listens again until you stay quiet. Google's live models read the replies out, and nothing plays until its transcript starts like the reply. Text-to-speech models and then the browser's own voice are the fallback. Recordings go to Google and are not stored by Twiggy. While the wake word is on, Chrome also sends the microphone sound to Google to spot the name, so it is off by default. Speech can be misheard, so a spoken yes never places an order: the server withholds `place_order` and makes a new preview, and the user taps "Yes, place the order".
 
 The website shows every tool call, the live cart, and order status pushed by the server.
 
@@ -182,7 +182,10 @@ How to read this:
 | M6 Evals | Built, tested, and run on all 40 sample orders; results above |
 | Deployment | Live on Render and Neon. `npm run smoke` passes on the live site, and a real order was placed and cancelled through Genie |
 | G2 "Your usual" memory | Built and tested; tried with Gemini in English and Hinglish |
-| Bonus: voice | Built. Tested with a simulated microphone in a browser, and with generated speech through Gemini in English and Hinglish |
-| Bonus: other | Hinglish works in chat but is not fully tested. Time-of-day ideas and group orders not started |
+| Bonus: voice | Built, with the "Hello Genie" wake word. Tested with a simulated microphone in a browser, and with generated speech through Gemini in English and Hinglish |
+| Bonus: Hinglish | Works in chat and voice, and Genie switches language when asked. Not fully tested |
+| Bonus: time of day | The home screen's greeting and ideas follow the hour, and Genie knows the time. No weather |
+| Bonus: group orders | Not started |
+| Website extras | Welcome page, Orders page with "Order again", and city from the user's real location |
 
 The design, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md). AI help is recorded in [AI_USAGE.md](AI_USAGE.md).
