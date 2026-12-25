@@ -81,7 +81,6 @@ code { font: 0.82em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .lamp-scene {
   position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; cursor: pointer;
 }
-.lamp-scene.fades-in { animation: fade-in 0.25s ease-out; }
 .lamp-scene.asleep { cursor: default; }
 .night { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, #a3204f 0, #5b0f31 38%, #2a0616 78%); }
 /* Everything but Genie fades while he flies to his place in the chat. */
@@ -116,7 +115,6 @@ code { font: 0.82em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; 
 .risen .ring { display: none; }
 .star { position: absolute; width: 18px; height: 18px; background: #ffd76a; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: twinkle 1.5s ease-in-out infinite both; }
 .lamp-words { min-height: 1.3em; color: #ffd76a; font: 800 clamp(2rem, 8vw, 3.6rem) / 1.2 var(--display); text-align: center; text-wrap: balance; }
-@keyframes fade-in { from { opacity: 0; } }
 @keyframes rattle { 20%, 60% { transform: rotate(-5deg); } 40%, 80% { transform: rotate(5deg); } }
 @keyframes stir { 0%, 78%, 100% { transform: none; } 84%, 92% { transform: rotate(-3deg); } 88%, 96% { transform: rotate(3deg); } }
 @keyframes puff { 0% { opacity: 0; transform: none; } 25% { opacity: 0.9; } 100% { opacity: 0; transform: translate(70px, -210px); } }

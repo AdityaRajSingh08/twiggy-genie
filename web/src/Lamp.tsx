@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Genie, type Mood } from "./Genie";
 
 interface Props {
@@ -18,8 +18,6 @@ export const FLIGHT_MS = 750;
 /** Genie's magic lamp. Smoke pours out of it when he is woken, he rises, greets the user and flies into the chat. */
 export function Lamp({ asleep, message, mood, words, leaving, onTap, onSkip }: Props) {
   const genie = useRef<HTMLDivElement>(null);
-  /** When the site opens, the night is there at once. Later calls fade it in. */
-  const [opensSite] = useState(asleep);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onSkip();
     window.addEventListener("keydown", onKey);
@@ -44,7 +42,7 @@ export function Lamp({ asleep, message, mood, words, leaving, onTap, onSkip }: P
   }, [leaving]);
 
   return (
-    <div className={`lamp-scene${opensSite ? "" : " fades-in"}${asleep ? " asleep" : ""}${leaving ? " leaving" : ""}`} onClick={asleep ? undefined : onSkip}
+    <div className={`lamp-scene${asleep ? " asleep" : ""}${leaving ? " leaving" : ""}`} onClick={asleep ? undefined : onSkip}
       {...(asleep && { role: "dialog", "aria-modal": true, "aria-labelledby": "lamp-title" })}>
       <div className="night" />
       <div className="lamp-stage">

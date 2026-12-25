@@ -164,6 +164,8 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
         chime();
         clearTimeout(rising.current); // He was tapped and called at once, so he answers only once.
         rising.current = undefined;
+        // Only the first call plays the scene. After that he answers from his place in the chat.
+        if (wokenBefore) return;
         setAsleep(false);
         setLamp(Date.now());
       },
