@@ -1,5 +1,32 @@
 # AI usage log
 
+I directed this project and made its product decisions. Claude Code wrote most of the code, tests and documents.
+
+## My part
+
+**Ideas**
+- The magic lamp, and Genie's line "Bolo mere aaka!"
+- Calling him with "Hello Genie" instead of a tap
+- A Genie who sounds like a familiar friend, not a robot
+- His words appearing on screen as he says them
+- Finding the user's real location, also from Punjab
+
+**Decisions**
+- Only the organisers' data, with nothing added or changed
+- Which bonus features to build, and in what order: voice, "your usual" and faster replies
+- Approved the main safety rules: a second yes above the budget or ₹2,000, and price limits enforced in code
+- When to go live, and when to make the code public
+
+**Problems I found by using it**
+- He cut sentences off and chose dishes too early
+- He did not answer to his name, and said that he only speaks English
+- His voice came long after the text
+- He heard an order for biryani that nobody had given
+- The first design looked poor, and the profile page was disorganised
+- The link opened the chat with no introduction, which led to the welcome page
+
+## Log
+
 | Date | Where AI helped | How it was checked | Decisions made by me |
 |---|---|---|---|
 | 21 Dec 2026 | Claude Code wrote the build plan, server setup, auth, profiles, eval token endpoint and tests | Automated tests, plus a manual run of the built server with a restart | Approved the plan, bonus order and budget rule; only the organisers' data may be used |
