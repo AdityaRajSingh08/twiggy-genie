@@ -6,6 +6,15 @@ Order food by chatting with Genie, or from any AI assistant over MCP. Built for 
 
 The first visit after a quiet spell can take about a minute, because the free server sleeps. Genie has been run on all 40 official sample orders with a real model (results below).
 
+## Test logins
+
+| Email | Password | Profile |
+|---|---|---|
+| `veg@demo.twiggy.example` | `twiggy-demo-2026` | Vegetarian, peanut allergy, Pune, ₹500 budget |
+| `nonveg@demo.twiggy.example` | `twiggy-demo-2026` | Non-vegetarian, no allergies, Mumbai, ₹1,000 budget |
+
+They work on the live site and locally. Everyone who uses a login shares its cart and chat, so press **New chat** first, or sign up for your own account in under a minute. For the MCP server, [get a test token](#get-a-test-token) instead. Orders are pretend: nothing is delivered or charged.
+
 ## Run it locally
 
 You need Node 22 or newer. Docker is not needed: a real Postgres 17 is installed with the packages.

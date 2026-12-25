@@ -1,4 +1,5 @@
 import { createApp } from "./app.js";
+import { loadDemoAccounts } from "./auth/demo.js";
 import { loadCatalogue } from "./catalogue/load.js";
 import { loadConfig } from "./config.js";
 import { migrate } from "./db/migrate.js";
@@ -14,6 +15,7 @@ const db = createPool(config.DATABASE_URL);
 await migrate(db);
 const loaded = await loadCatalogue(db);
 console.log(`Catalogue: ${loaded.restaurants} restaurants, ${loaded.dishes} dishes`);
+await loadDemoAccounts(db);
 
 const model = createModel(config);
 console.log(model ? `Genie uses ${config.GENIE_MODEL}` : `Genie is off: no API key for ${config.GENIE_MODEL}`);

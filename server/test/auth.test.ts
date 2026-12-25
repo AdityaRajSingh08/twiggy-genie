@@ -1,6 +1,7 @@
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, loadDemoAccounts } from "../src/auth/demo.js";
 import { app, bearer, db, limits, newEmail, newUser, PASSWORD } from "./helpers.js";
 
 afterAll(() => db.end());
@@ -162,5 +163,18 @@ describe("HTTP behaviour", () => {
     expect((await attempt()).status).toBe(401);
     const third = await attempt();
     expect([third.status, third.body.error.code]).toEqual([429, "RATE_LIMITED"]);
+  });
+});
+
+describe("demo accounts", () => {
+  it.each(DEMO_ACCOUNTS)("lets anyone log in as $email, with the profile put back on every start", async ({ email, profile }) => {
+    await loadDemoAccounts(db);
+    const login = () => request(app).post("/api/auth/login").send({ email, password: DEMO_PASSWORD }).expect(200);
+    const { token } = (await login()).body;
+    const changed = { ...profile, diet: "jain", city: "Delhi" };
+    await request(app).put("/api/profile").set("Authorization", bearer(token)).send(changed).expect(200);
+    await loadDemoAccounts(db);
+    const res = await request(app).get("/api/profile").set("Authorization", bearer((await login()).body.token)).expect(200);
+    expect(res.body).toMatchObject(profile);
   });
 });
