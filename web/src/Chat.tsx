@@ -29,6 +29,10 @@ interface Usual { times_ordered: number; restaurant: { name: string }; items: { 
 
 /** The lamp scene lasts at least this long, so that it is not cut off when a request follows in the same breath. */
 const LAMP_MS = 2_400;
+/** Genie is out of the lamp after this long, and can speak. */
+const RISEN_MS = 1_100;
+/** Phones cannot wait for "Hello Genie", so there the first tap after opening the site plays the scene. */
+let lampShown = canWake();
 
 const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
 
@@ -201,13 +205,32 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     stoppedByUser.current = false;
   }
   const stoppedByUser = useRef(false);
+  /** Set while Genie rises after a tap, before he speaks. */
+  const rising = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(rising.current), []);
 
   function tapGenie() {
     if (voice === "listening") listening.current?.finish();
     else if (voice === "speaking" || voice === "preparing" || voice === "greeting") {
       stopSpeaking();
       void startListening();
-    } else if (voice === "off" && !busy) void startListening();
+    } else if (voice === "off" && !busy) {
+      if (lampShown) return void startListening();
+      lampShown = true;
+      chime(); // Also turns sound on, which phones allow only during a tap.
+      setLamp(Date.now());
+      rising.current = setTimeout(() => {
+        rising.current = undefined;
+        void answerCall();
+      }, RISEN_MS);
+    }
+  }
+  function skipLamp() {
+    closeLamp();
+    const early = rising.current !== undefined;
+    clearTimeout(rising.current);
+    rising.current = undefined;
+    if (early || voice === "greeting") tapGenie();
   }
   function stopVoice() {
     stoppedByUser.current = true;
@@ -291,7 +314,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     <main className={empty ? "chat fresh" : "chat"}>
       {lamp !== null && (
         <Lamp mood={mood} leaving={lampLeaves} words={voice === "off" ? "" : voice === "listening" ? "I'm listening…" : saying}
-          onSkip={() => { closeLamp(); if (voice === "greeting") tapGenie(); }} />
+          onSkip={skipLamp} />
       )}
       <div className="messages">
         {empty && (
@@ -355,7 +378,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
           {canListen() && canWake() && <Switch label="Wake on &quot;Hello Genie&quot;" on={wakes} onChange={(on) => { setVoiceProblem(""); setWakes(on); }} />}
           {!empty && <button type="button" className="link" disabled={busy} onClick={startAgain}>New chat</button>}
         </div>
-        {wakes && <small className="wake-note">While this is on and this tab is open in front, your browser's speech service (Google's, in Chrome) hears the microphone to spot "Hello Genie".</small>}
+        {wakes && canWake() && <small className="wake-note">While this is on and this tab is open in front, your browser's speech service (Google's, in Chrome) hears the microphone to spot "Hello Genie".</small>}
       </div>
     </main>
   );
