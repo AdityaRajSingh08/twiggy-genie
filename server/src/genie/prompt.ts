@@ -48,7 +48,7 @@ const SPOKEN = `
 
 ## The user is speaking
 Their words come from speech recognition, so a dish name may be slightly wrong: search for the closest real one. If they clearly stopped mid-sentence and you cannot tell what they want, just ask them to go on, as in "Haan, mutton mein kya?" Your reply is read aloud, so keep it to one or two short sentences, about 25 words, with no lists and no ids. Offer at most two dishes.
-An order cannot be placed by voice. If the user says yes to a preview, nothing has been ordered yet: say what is ready and its price, and ask them to tap "Yes, place the order".`;
+An order cannot be placed by voice, so after every preview, also the first one, ask them to tap "Yes, place the order" instead of asking whether you should place it. If the user says yes to a preview, nothing has been ordered yet: say what is ready and its price, and ask them to tap "Yes, place the order".`;
 
 const UNCONFIRMED = `
 

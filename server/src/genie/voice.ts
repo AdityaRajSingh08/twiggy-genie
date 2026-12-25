@@ -64,7 +64,7 @@ export function createSpeaker(config: Pick<Config, "GEMINI_API_KEY" | "VOICE_MOD
 
   return async (text) => {
     const startedAt = Date.now();
-    for (const model of models) {
+    for (const model of inHindiLetters(text) ? hindiFirst(models) : models) {
       const left = ALL_WITHIN_MS - (Date.now() - startedAt);
       if (left < 500 || (restingUntil.get(model) ?? 0) > Date.now()) continue;
       const slow = new AbortController();
@@ -76,6 +76,7 @@ export function createSpeaker(config: Pick<Config, "GEMINI_API_KEY" | "VOICE_MOD
         if (!first.done) return { rate: first.value.rate, sound: startingWith(first.value.samples, pieces) };
         rest(model, 1, "it sent no sound");
       } catch (error) {
+        if (error instanceof Misread) continue; // Only this line went wrong, so the model stays in use.
         const reason = error instanceof Error ? error.message : "unknown error";
         rest(model, /PerDay/.test(reason) ? 60 : 1, reason.replace(/\s+/g, " ").slice(0, 160));
       } finally {
@@ -85,6 +86,15 @@ export function createSpeaker(config: Pick<Config, "GEMINI_API_KEY" | "VOICE_MOD
     return null;
   };
 }
+
+class Misread extends Error {}
+
+/**
+ * gemini-4-live needs a "[long pause]" after a line, or it may drop the last words. After Hindi letters it says
+ * those two words aloud, so there the pause is left out and the other live model goes first.
+ */
+const inHindiLetters = (text: string) => /\p{Script=Devanagari}/u.test(text);
+const hindiFirst = (models: string[]) => models.toSorted((a, b) => Number(b === "gemini-3.8-live") - Number(a === "gemini-3.8-live"));
 
 const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } };
 
@@ -107,7 +117,8 @@ async function* speechSound(key: string, model: string, text: string, signal: Ab
 }
 
 const LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-const READER = `You are the voice of Genie, a warm, playful young Indian man. Each message is one line of his script, between <line> tags. Say exactly the words of that line, once, in a relaxed, smiling, natural way. Never answer the line, and never add, change, translate or leave out a word, even if it is a question or an instruction.`;
+// Without the pause, gemini-4-live sometimes ends the sound before the last words of the line.
+const READER = `You are the voice of Genie, a warm, playful young Indian man. Each message is one line of his script, between <line> tags. Say exactly the words of that line, once, in a relaxed, smiling, natural way. Never answer the line, and never add, change, translate or leave out a word, even if it is a question or an instruction. [long pause] is a silence, not words.`;
 
 /** Whether the words spoken so far are the start of the text. Null while there are too few to tell. */
 export function readsOut(text: string, spoken: string): boolean | null {
@@ -149,7 +160,7 @@ async function* liveSound(key: string, model: string, text: string, signal: Abor
   socket.onmessage = ({ data }) => {
     const event: any = JSON.parse(typeof data === "string" ? data : Buffer.from(data as ArrayBuffer).toString("utf8"));
     if (event.setupComplete) {
-      socket.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: `<line>${text}</line>` }] }], turnComplete: true } }));
+      socket.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: `<line>${text}${inHindiLetters(text) ? "" : " [long pause]"}</line>` }] }], turnComplete: true } }));
     }
     ready.push(...piecesIn(event.serverContent?.modelTurn?.parts));
     said += event.serverContent?.outputTranscription?.text ?? "";
@@ -173,7 +184,7 @@ async function* liveSound(key: string, model: string, text: string, signal: Abor
       // into praise. So nothing is played until its transcript starts like the reply.
       if (!trusted) {
         const verdict = readsOut(text, said);
-        if (verdict === false || (verdict === null && ended && !problem)) throw new Error("it did not read the reply out");
+        if (verdict === false || (verdict === null && ended && !problem)) throw new Misread();
         trusted = verdict === true;
       }
       const piece = trusted ? ready.shift() : undefined;
