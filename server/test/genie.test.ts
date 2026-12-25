@@ -267,6 +267,54 @@ describe("live tracking", () => {
   });
 });
 
+describe("a model that stops without a word", () => {
+  const textOf = (m: any) => m.parts.map((p: any) => p.text ?? "").join("");
+  const silent: Step = { say: "" };
+  const failing: Step = { tool: "none", input: () => Promise.reject(new Error("quota")) };
+
+  it.each([["says nothing", silent], ["fails", failing]])("still tells a speaking user to tap when it %s after a preview", async (_, step) => {
+    const c = await start([add, preview, ask, preview, step]);
+    await c.say("mujhe ek dosa chahiye", true);
+    const { body } = await c.say("haan, order.", true);
+    expect(body).not.toContain('"type":"error"');
+    expect(textOf((await c.history()).at(-1))).toBe('Sab ready hai, ₹343, par abhi order nahi hua. "Yes, place the order" tap kar do.');
+    expect(await c.orders()).toEqual([]);
+  });
+
+  it("asks a typing user, whose yes then orders", async () => {
+    const steps: Step[] = [add, preview, silent];
+    const c = await start(steps);
+    steps.push({ tool: "place_order", input: c.latestId }, silent);
+    await c.say("order a mysore dosa");
+    expect(textOf((await c.history()).at(-1))).toContain("Shall I place the order?");
+    await c.say("yes");
+    expect(textOf((await c.history()).at(-1))).toBe("Your order is placed!");
+    expect(await c.orders()).toHaveLength(1);
+  });
+
+  it("never leaves out the warning about the budget", async () => {
+    const c = await start([{ tool: "add_to_cart", input: { dish_id: "D0001", quantity: 2 } }, preview, silent]);
+    await c.say("two mysore dosas");
+    const text = textOf((await c.history()).at(-1));
+    expect(text).toMatch(/budget/i);
+    expect(text).toContain("Shall I place the order?");
+  });
+
+  it("asks again when there is nothing to report, and still shows a failure", async () => {
+    const c = await start([silent, failing]);
+    await c.say("something nice");
+    expect(textOf((await c.history()).at(-1))).toContain("say that again");
+    expect((await c.say("something nice")).body).toContain('"type":"error"');
+    expect(textOf((await c.history()).at(-1))).toBe("");
+  });
+
+  it("adds nothing to a normal reply", async () => {
+    const c = await start([add, preview, ask]);
+    await c.say("order a mysore dosa");
+    expect(textOf((await c.history()).at(-1))).toBe("Mysore Masala Dosa, ₹343. Shall I place it?");
+  });
+});
+
 describe("backup models", () => {
   const prompt = { prompt: [] } as unknown as Parameters<MockLanguageModelV4["doStream"]>[0];
   const answer = { stream: new ReadableStream() };

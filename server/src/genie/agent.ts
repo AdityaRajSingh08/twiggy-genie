@@ -6,6 +6,7 @@ import { usualOrder } from "../orders/usual.js";
 import { requireProfile } from "../profile/profile.js";
 import { couldBeYes, shownConfirmationId } from "./consent.js";
 import { replyLanguage } from "./language.js";
+import { neverSilent } from "./last-word.js";
 import { limitIn, statedLimit } from "./limit.js";
 import { genieInstructions } from "./prompt.js";
 
@@ -97,9 +98,10 @@ export async function runGenie(turn: Turn) {
     // A yes that cannot order yet, because it was spoken or no preview was on screen, always gets a new preview
     // to answer. Left to the model, it sometimes invented a reason why the order did not go through.
     const needsPreview = !tools.place_order && cart.items.length > 0 && couldBeYes(turn.text);
+    const language = replyLanguage([...history, message]);
     const { stream } = streamText({
       model: turn.model,
-      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language: replyLanguage([...history, message]), unconfirmed: shownConfirmationId(history) !== null && !tools.place_order, spoken: turn.spoken }),
+      instructions: genieInstructions({ profile, cart, usual, now: new Date(), limit, language, unconfirmed: shownConfirmationId(history) !== null && !tools.place_order, spoken: turn.spoken }),
       messages: await convertToModelMessages([...history.slice(-MAX_HISTORY), message]),
       tools,
       stopWhen: isStepCount(MAX_STEPS),
@@ -110,7 +112,7 @@ export async function runGenie(turn: Turn) {
         console.error("Genie failed:", error instanceof Error ? error.message : "unknown error");
       },
     });
-    return { stream, close: () => mcp.close() };
+    return { stream: stream.pipeThrough(neverSilent(language, turn.spoken)), close: () => mcp.close() };
   } catch (error) {
     await mcp.close();
     throw error;
