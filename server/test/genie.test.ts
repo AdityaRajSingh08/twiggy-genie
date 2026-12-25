@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { couldBeYes } from "../src/genie/consent.js";
 import { replyLanguage } from "../src/genie/language.js";
-import { limitIn } from "../src/genie/limit.js";
+import { amountIn, limitIn, statedLimit } from "../src/genie/limit.js";
 import { withBackups } from "../src/genie/model.js";
 import { readsOut, soundIn } from "../src/genie/voice.js";
 import type { Speaker } from "../src/genie/voice.js";
@@ -114,6 +114,25 @@ describe("the user's own price limit", () => {
     expect((await c.say("okay, I'll take your first suggestion")).body).toContain("OVER_LIMIT");
     expect((await c.latestId()).confirmation_id).toBe("none");
     expect((await c.say("fine, up to 400")).body).toContain("confirmation_id");
+  });
+
+  it.each([
+    ["200", 200], ["okay, 200", 200], ["₹250", 250], ["haan 300 rupees", 300], ["make it 1k", 1000], ["chalo 250 kar do", 250],
+    ["okay", undefined], ["2", undefined], ["200 plates of idli", undefined], ["Spice House 79", undefined], ["the 184 one", undefined],
+  ])("understands %j as an answer to 'up to how much?'", (text, amount) => expect(amountIn(text)).toBe(amount));
+
+  it("changes the limit when the user answers with a bare amount, but starts none from it", () => {
+    const user = (text: string) => ({ id: text, role: "user" as const, parts: [{ type: "text" as const, text }] });
+    expect(statedLimit([user("a dessert under 150"), user("okay")])).toBe(150);
+    expect(statedLimit([user("a dessert under 150"), user("okay"), user("200")])).toBe(200);
+    expect(statedLimit([user("a dessert under 150"), user("forget the budget")])).toBe(null);
+    expect(statedLimit([user("a dessert"), user("200")])).toBe(null);
+  });
+
+  it("tells the model to ask for the amount", async () => {
+    const c = await start([{ say: "Sure, up to how much?" }]);
+    await c.say("a dessert under 150");
+    expect(c.seen[0]!.prompt).toContain("up to how much?");
   });
 
   it("limits searches too", async () => {

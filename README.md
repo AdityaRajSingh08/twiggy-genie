@@ -165,7 +165,7 @@ How to read this:
 - An earlier run scored 39 of 40. "A dessert under 150" ended in a ₹272 order, because the model forgot the limit. Code now applies the limit.
 - The 40 requests are 13 different ones repeated in different cities, and the model's answers vary, so another run may score a little lower.
 - Reply times are for the first model alone. The live site also asks a backup model when the first is slow.
-- A pass does not show everything, so the chats are read too. Known weak spot: in order 34 no dessert fits under ₹150. Genie says so and offers to raise the limit, but when the user agrees without naming an amount, he wrongly says that there are no desserts instead of asking for the amount. Nothing is ordered.
+- A pass does not show everything, so the chats are read too. In order 34 no dessert fits under ₹150. Genie offered to raise the limit, but when the user agreed without naming an amount, he wrongly said that there are no desserts. He now asks "up to how much?" and understands a bare "200". This was fixed after the run and tried again with Gemini on that order's chat.
 
 ## Feature status
 

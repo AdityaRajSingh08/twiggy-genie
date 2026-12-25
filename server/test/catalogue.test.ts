@@ -131,7 +131,7 @@ describe("alternatives when nothing matches", () => {
     const result = await search(profile, { max_price: cheapest - 1 });
     expect(result.alternatives).toEqual([]);
     expect(result.note).toContain("Restaurants are open in Hyderabad");
-    expect(result.note).toContain(`of any cuisine costs ₹${cheapest}.`);
+    expect(result.note).toContain(`The cheapest of all is Idli Sambar, for ₹${cheapest},`);
   });
   it("does not blame the price when something else rules everything out", async () => {
     const result = await search(eater({ city: "Pune" }), { max_eta_minutes: 1, max_price: 300 });

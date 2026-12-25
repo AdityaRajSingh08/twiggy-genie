@@ -188,9 +188,9 @@ async function findAlternatives(db: Queryable, profile: ProfileInput, input: z.o
       return `Nothing matched the request. Available instead, and safe for this user: ${offers.join("; ")}.`;
     }
     const { max_price, ...others } = limits;
-    const cheapest = max_price === undefined ? Infinity : Math.min(...safeDishes(others).map(({ dish }) => dish.price));
-    return Number.isFinite(cheapest)
-      ? `Restaurants are open in ${city}, but no dish of any cuisine that suits this user costs ₹${max_price} or less. The cheapest one of any cuisine costs ₹${cheapest}.`
+    const cheapest = max_price === undefined ? undefined : safeDishes(others).map(({ dish }) => dish).sort((a, b) => a.price - b.price)[0];
+    return cheapest
+      ? `Restaurants are open in ${city}, but no dish of any cuisine that suits this user costs ₹${max_price} or less. The cheapest of all is ${cheapest.name}, for ₹${cheapest.price}, which may not be the kind of food they asked for. To see more, the user has to name a higher amount.`
       : `No dish in ${city} is safe for this user and meets all these limits at the moment.`;
   }
 }

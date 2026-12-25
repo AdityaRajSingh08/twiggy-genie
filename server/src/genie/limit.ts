@@ -21,6 +21,16 @@ export function limitIn(text: string): number | null | undefined {
   return limit;
 }
 
+const FILLER = String.raw`(?:ok|okay|yes|yeah|sure|fine|haan?|han|theek hai|thik hai|chalo|achha?|let's say|say|make it|raise it to|go to|go up to|maybe|around|till|हाँ|हां|ठीक है|चलो)`;
+const ONLY_AMOUNT = new RegExp(`^\\W*(?:${FILLER}[\\s,.!]+)*${AMOUNT}(?:\\s*(?:is fine|is ok|is okay|works|kar do|kardo|chalega|please|कर दो|चलेगा))?[\\s.!।]*$`, "iu");
+
+/** "200" or "okay, 200 rupees": the answer to "up to how much?". Undefined for anything else. */
+export function amountIn(text: string): number | undefined {
+  const m = ONLY_AMOUNT.exec(text);
+  const rupees = m ? Number(m[2]!.replaceAll(",", "")) * (m[3] ? 1000 : 1) : 0;
+  return rupees >= 50 ? rupees : undefined;
+}
+
 const textOf = (message: UIMessage) => message.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ");
 const placedOrder = (message: UIMessage) =>
   message.parts.some(
@@ -34,7 +44,10 @@ export function statedLimit(messages: readonly UIMessage[]): number | null {
   let limit: number | null = null;
   for (const message of messages) {
     if (message.role === "user") {
-      const said = limitIn(textOf(message));
+      const text = textOf(message);
+      const stated: number | null | undefined = limitIn(text);
+      // Without a limit so far, a bare number is not about money.
+      const said: number | null | undefined = stated === undefined && limit !== null ? amountIn(text) : stated;
       if (said !== undefined) limit = said;
     } else if (placedOrder(message)) limit = null;
   }
