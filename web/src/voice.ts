@@ -263,7 +263,7 @@ function playLive(first: Uint8Array, reader: ReadableStreamDefaultReader<Uint8Ar
   });
 }
 
-export const GREETING = "Haan, bolo! Kya khaoge?";
+export const GREETING = "Bolo mere aaka!";
 let greetingClip: Promise<AudioBuffer> | undefined;
 
 /** Answers someone who only called his name. The clip is part of the site, so it plays at once. */
@@ -271,7 +271,7 @@ export async function greet(): Promise<boolean> {
   stopSpeaking();
   let stopped = false;
   stopCurrent = () => { stopped = true; };
-  greetingClip ??= fetch("/haan-bolo.wav").then((res) => {
+  greetingClip ??= fetch("/bolo-mere-aaka.wav").then((res) => {
     if (!res.ok) throw new Error(`Greeting: ${res.status}`);
     return res.arrayBuffer();
   }).then((bytes) => audio().decodeAudioData(bytes));

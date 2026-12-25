@@ -1,11 +1,12 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, messageOf, type Cart, type Profile } from "./api";
 import { OrderCard } from "./OrderCard";
 import { RichText } from "./RichText";
 import { FoodArt } from "./FoodArt";
 import { Genie, type Mood } from "./Genie";
+import { Lamp } from "./Lamp";
 import { findMe } from "./places";
 import { picksIn } from "./picks";
 import { saidSoFar } from "./speakable";
@@ -25,6 +26,9 @@ const MOMENTS: { until: number; hello: string; ideas: string[] }[] = [
 const momentNow = () => MOMENTS.find((m) => new Date().getHours() < m.until)!;
 
 interface Usual { times_ordered: number; restaurant: { name: string }; items: { name: string; quantity: number }[]; problems: unknown[] }
+
+/** The lamp scene lasts at least this long, so that it is not cut off when a request follows in the same breath. */
+const LAMP_MS = 2_400;
 
 const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
 
@@ -128,6 +132,21 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
     });
   }, [busy, status, messages]);
 
+  /** When Genie started to rise from his lamp, or null. */
+  const [lamp, setLamp] = useState<number | null>(null);
+  const [lampLeaves, setLampLeaves] = useState(false);
+  useEffect(() => {
+    // The scene stays while he greets, and leaves once he listens.
+    if (lamp === null || voice === "greeting") return;
+    const wait = Math.max(300, lamp + LAMP_MS + (voice === "off" ? 1_500 : 0) - Date.now());
+    const timers = [setTimeout(setLampLeaves, wait, true), setTimeout(closeLamp, wait + 350)];
+    return () => timers.forEach(clearTimeout);
+  }, [lamp, voice]);
+  const closeLamp = useCallback(() => {
+    setLamp(null);
+    setLampLeaves(false);
+  }, []);
+
   const waiting = wakes && canWake() && inFront && voice === "off" && !busy;
   useEffect(() => {
     if (!waiting) return;
@@ -135,6 +154,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
       onCalled: () => {
         setOverheard("");
         chime();
+        setLamp(Date.now());
       },
       onRequest: (recording) => void startListening(true, recording),
       onNameOnly: () => void answerCall(),
@@ -145,7 +165,7 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
         setVoiceProblem(message);
       },
     });
-  }, [waiting]);
+  }, [waiting, aloud]);
 
   /** Someone said only his name, so he answers and then listens. */
   async function answerCall() {
@@ -269,6 +289,10 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
   );
   return (
     <main className={empty ? "chat fresh" : "chat"}>
+      {lamp !== null && (
+        <Lamp mood={mood} leaving={lampLeaves} words={voice === "off" ? "" : voice === "listening" ? "I'm listening…" : saying}
+          onSkip={() => { closeLamp(); if (voice === "greeting") tapGenie(); }} />
+      )}
       <div className="messages">
         {empty && (
           <div className="welcome">
