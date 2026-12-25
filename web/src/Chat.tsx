@@ -24,7 +24,7 @@ const MOMENTS: { until: number; hello: string; ideas: string[] }[] = [
 ];
 const momentNow = () => MOMENTS.find((m) => new Date().getHours() < m.until)!;
 
-interface Usual { times_ordered: number; items: { name: string; quantity: number }[]; problems: unknown[] }
+interface Usual { times_ordered: number; restaurant: { name: string }; items: { name: string; quantity: number }[]; problems: unknown[] }
 
 const textOf = (message?: UIMessage) => message?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
 
@@ -272,7 +272,8 @@ function Conversation({ history, profile, onProfile, question, onAsked, onCartCh
             <div className="starters">
               {usual && !usual.problems.length && (
                 <button className="usual" onClick={() => send(usual.times_ordered > 1 ? "Order my usual" : "Order the same as last time")}>
-                  {usual.times_ordered > 1 ? "My usual" : "Same as last time"}: {usual.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}
+                  <strong>{usual.times_ordered > 1 ? "Your usual" : "Same as last time"} from {usual.restaurant.name}?</strong>
+                  <small>{usual.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</small>
                 </button>
               )}
               {moment.ideas.map((text) => <button key={text} onClick={() => send(text)}>{text}</button>)}

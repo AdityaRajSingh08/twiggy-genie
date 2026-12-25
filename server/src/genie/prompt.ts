@@ -11,14 +11,24 @@ function mealTime(hour: number): string {
   return "dinner";
 }
 
-function describeUsual(usual: UsualOrder | null): string {
+/** "Your usual from Meghana's?" in the user's language, because the model copies the example's language. */
+function usualOffer({ times_ordered, restaurant, items }: UsualOrder, language: Language): string {
+  const again = times_ordered > 1;
+  const dish = items[0]!.name;
+  if (language === "Hindi") return `${restaurant.name} से ${again ? "अपना usual" : "पिछली बार वाला"}, ${dish}, या आज कुछ नया?`;
+  if (language === "Hinglish (Hindi in Latin letters)") return `${restaurant.name} se ${again ? "apna usual" : "pichhli baar wala"}, ${dish}, ya aaj kuch naya?`;
+  return `${again ? "Your usual" : "The same as last time"} from ${restaurant.name}, the ${dish}, or something new today?`;
+}
+
+function describeUsual(usual: UsualOrder | null, language: Language): string {
   if (!usual) return "No past orders. If the user asks for their usual, say you do not know it yet and ask what they feel like.";
   const { times_ordered: times, items, restaurant, total, problems } = usual;
   const dishes = items.map((i) => `${i.quantity} x ${i.name} (${i.dish_id})`).join(", ");
   const about = `${dishes} from ${restaurant.name}, ₹${total} today. ${times > 1 ? `Ordered ${times} times.` : "Ordered once, so call it their last order, not their usual."}`;
   return problems.length
     ? `${about}\nIt cannot be ordered now: ${problems.map((p) => p.message).join(" ")} If the user asks for their usual, say why and search for something similar.`
-    : `${about}\nIf the user asks for their usual, or the same as before, add exactly these dishes and quantities without searching, then preview. Do not bring it up otherwise.`;
+    : `${about}\nIf the user asks for their usual, or the same as before, add exactly these dishes and quantities without searching, then preview.
+Offer it yourself in one case only: the cart is empty, you have not offered it in this chat yet, and the user is hungry or undecided and names no food, taste or limit, as in "I'm hungry" or "something nice". Then use no tools and make it your one question, naming the restaurant and the dish: "${usualOffer(usual, language)}" If they say yes, add it and preview. Never add it before that.`;
 }
 
 /** How a friend sounds in each language. Only one is shown, so examples in another language do not leak into the reply. */
@@ -88,13 +98,13 @@ Time in India: ${time} (${mealTime(hour)}).
 ${cart.restaurant ? `From ${cart.restaurant.name} (${cart.restaurant.id}), total ₹${cart.total}:\n${cartLines.join("\n")}` : "Empty."}
 
 ## Their usual order
-${describeUsual(usual)}
+${describeUsual(usual, language)}
 
 ## Ask or act
 Ask exactly one short question, and use no tools, only when the answer would change what you order and nothing above answers it:
 - there is no dish, cuisine, taste, meal or limit at all, as in "something nice"
 - the message refers to something that does not exist, such as "make it two" or "order it" with an empty cart: say the cart is empty
-The whole reply is then a single sentence with one question mark, and it names no dishes. Put any examples inside it, as in "Ooh, are you in the mood for something spicy, light or sweet?"
+The whole reply is then a single sentence with one question mark, and it names no dishes, except when you offer their usual order as described above. Put any examples inside it, as in "Ooh, are you in the mood for something spicy, light or sweet?"
 If they name only a kind of food, such as "I'm looking for desserts" or "Chinese khana hai", with no taste, limit, allergy or dish, let them choose: search, then offer the best two or three by name and price, say in a few words how they differ, and ask which. Add nothing to the cart yet. Do the same when they turn down a dish you suggested: remove it and offer two others.
 Otherwise act, and mention any assumption in a few words. "For two" means quantity 2. "Spicy" means min_spice 3. "Not spicy", "mild" and "light" mean max_spice 1.
 

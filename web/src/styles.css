@@ -246,7 +246,8 @@ h3 { margin: 6px 0 -8px; font-family: var(--display); font-size: 1.15rem; line-h
 .welcome h1 { font-size: clamp(2rem, min(5vw, 6.4dvh), 3.4rem); }
 .starters button { background: var(--surface); border-color: var(--surface); color: var(--ink); }
 .starters button:hover:not(:disabled) { background: var(--surface); border-color: var(--rani); }
-.starters .usual { background: var(--rani); border-color: var(--rani); color: #fff; }
+.starters .usual { display: grid; gap: 2px; flex-basis: 100%; background: var(--rani); border-color: var(--rani); color: #fff; }
+.starters .usual small { font-weight: 500; color: inherit; }
 .promise { max-width: 40rem; font-size: 0.95rem; }
 .place { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 8px; font-weight: 600; }
 

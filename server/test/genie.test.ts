@@ -347,6 +347,10 @@ describe("the user's usual order", () => {
     const turn = c.seen[5]!;
     expect(turn.prompt).toContain("(D0001)");
     expect(turn.prompt).toContain("Ordered once");
+    expect(turn.prompt).toContain("The same as last time from Chaat Hub 1, the Mysore Masala Dosa, or something new today?");
+    steps.push(ask);
+    await c.say("bhook lagi hai yaar");
+    expect(c.seen.at(-1)!.prompt).toContain("Chaat Hub 1 se pichhli baar wala, Mysore Masala Dosa, ya aaj kuch naya?");
     expect(turn.tools).not.toContain("place_order");
     expect(await c.orders()).toHaveLength(1);
   });
